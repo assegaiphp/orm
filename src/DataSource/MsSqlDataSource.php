@@ -33,7 +33,7 @@ class MsSqlDataSource implements DataSourceInterface
 
     $options = DataSourceOptions::fromArray([
       ...$databases[$this->type->value][$name],
-      'name' => $name,
+      'database' => OrmRuntime::databaseName($this->type, $name),
       'type' => $this->type,
     ]);
     $user = $options->username ?? 'sa';

@@ -19,7 +19,7 @@ class DataSourceFactory
     switch ($dataSource) {
       case DataSourceType::MARIADB:
       case DataSourceType::MYSQL:
-        return new MySQLDataSource($name);
+        return new MySQLDataSource($name, $dataSource);
       case DataSourceType::POSTGRESQL:
         return new PostgreSQLDataSource($name);
       case DataSourceType::MSSQL:

@@ -64,7 +64,7 @@ final class DBFactory
      */
     public static function getMariaDBConnection(string $dbName): PDO
     {
-        return self::getMySQLConnection(dbName: $dbName);
+        return self::getMysqlFamilyConnection($dbName, DataSourceType::MARIADB);
     }
 
     /**
@@ -74,7 +74,12 @@ final class DBFactory
      */
     public static function getMySQLConnection(string $dbName): PDO
     {
-        $type = 'mysql';
+        return self::getMysqlFamilyConnection($dbName, DataSourceType::MYSQL);
+    }
+
+    private static function getMysqlFamilyConnection(string $dbName, DataSourceType $driver): PDO
+    {
+        $type = OrmRuntime::databaseConfigType($driver, $dbName)->value;
         self::ensureDriverIsAvailable(SQLDialect::MYSQL);
 
         if (empty($dbName)) {
@@ -85,20 +90,11 @@ final class DBFactory
             self::validateDatabaseDetails(type: $type, dbName: $dbName);
             $config = OrmRuntime::databaseConfigs()[$type][$dbName];
 
-            if (empty($config)) {
-                $databases = OrmRuntime::databaseConfigs()[$type];
-
-                if (!empty($databases)) {
-                    $config = array_pop($databases);
-                }
-            }
-
             try {
                 $options = DataSourceOptions::fromArray([
                     ...$config,
-                    'name' => $config['name'] ?? $dbName,
-                    'database' => $config['database'] ?? $dbName,
-                    'type' => DataSourceType::MYSQL,
+                    'database' => OrmRuntime::databaseName($driver, $dbName),
+                    'type' => $driver,
                 ]);
                 $user = $options->username ?? 'root';
                 $password = $options->password ?? '';
@@ -257,8 +253,7 @@ final class DBFactory
             try {
                 $options = DataSourceOptions::fromArray([
                     ...$config,
-                    'name' => $config['name'] ?? $dbName,
-                    'database' => $config['database'] ?? $dbName,
+                    'database' => OrmRuntime::databaseName(DataSourceType::POSTGRESQL, $dbName),
                     'type' => DataSourceType::POSTGRESQL,
                 ]);
                 $user = $options->username ?? 'postgres';
@@ -331,18 +326,9 @@ final class DBFactory
         self::validateDatabaseDetails(type: $type, dbName: $dbName);
         $config = OrmRuntime::databaseConfigs()[$type][$dbName];
 
-        if (empty($config)) {
-            $databases = OrmRuntime::databaseConfigs()[$type];
-
-            if (!empty($databases)) {
-                $config = array_pop($databases);
-            }
-        }
-
         $options = DataSourceOptions::fromArray([
             ...$config,
-            'name' => $config['name'] ?? $dbName,
-            'database' => $config['database'] ?? $dbName,
+            'database' => OrmRuntime::databaseName(DataSourceType::MSSQL, $dbName),
             'type' => DataSourceType::MSSQL,
         ]);
         $trustServerCertificate ??= $options->trustServerCertificate;
@@ -434,16 +420,16 @@ final class DBFactory
         ?bool $trustServerCertificate = null,
     ): void
     {
-        $type = self::getConnectionPoolType($dialect);
+        $type = self::getConnectionPoolType($dialect, $dbName);
         $cacheKey = self::getConnectionCacheKey($dbName, $dialect, $trustServerCertificate);
 
         self::$sharedConnectionReferences[$type][$cacheKey] = (self::$sharedConnectionReferences[$type][$cacheKey] ?? 0) + 1;
     }
 
-    private static function getConnectionPoolType(?SQLDialect $dialect): string
+    private static function getConnectionPoolType(?SQLDialect $dialect, string $dbName): string
     {
         return match ($dialect) {
-            SQLDialect::MARIADB => 'mysql',
+            SQLDialect::MARIADB => OrmRuntime::databaseConfigType(DataSourceType::MARIADB, $dbName)->value,
             SQLDialect::MSSQL => 'mssql',
             SQLDialect::POSTGRESQL => 'pgsql',
             SQLDialect::SQLITE => 'sqlite',
@@ -485,7 +471,7 @@ final class DBFactory
         ?bool $trustServerCertificate = null,
     ): void
     {
-        $type = self::getConnectionPoolType($dialect);
+        $type = self::getConnectionPoolType($dialect, $dbName);
         $cacheKey = self::getConnectionCacheKey($dbName, $dialect, $trustServerCertificate);
 
         if (!isset(self::$sharedConnectionReferences[$type][$cacheKey])) {
@@ -509,7 +495,7 @@ final class DBFactory
         ?bool $trustServerCertificate = null,
     ): void
     {
-        $type = self::getConnectionPoolType($dialect);
+        $type = self::getConnectionPoolType($dialect, $dbName);
         $cacheKey = self::getConnectionCacheKey($dbName, $dialect, $trustServerCertificate);
         $connection = self::$connections[$type][$cacheKey] ?? null;
 

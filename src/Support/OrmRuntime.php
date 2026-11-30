@@ -53,6 +53,31 @@ final class OrmRuntime
     return is_array($databases) ? $databases : [];
   }
 
+  public static function databaseConfigType(DataSourceType $type, string $source): DataSourceType
+  {
+    if ($type === DataSourceType::MARIADB && !isset(self::databaseConfigs()['mariadb'][$source])) {
+      return DataSourceType::MYSQL;
+    }
+
+    return $type;
+  }
+
+  public static function databaseConfig(DataSourceType $type, string $source): ?array
+  {
+    $type = self::databaseConfigType($type, $source);
+    return self::databaseConfigs()[$type->value][$source] ?? null;
+  }
+
+  /**
+   * Resolve the physical database name without changing its configuration key.
+   */
+  public static function databaseName(DataSourceType $type, string $source): string
+  {
+    $config = self::databaseConfig($type, $source);
+
+    return $config['database'] ?? $config['name'] ?? $source;
+  }
+
   public static function resolveDatabaseType(?string $dataSourceName): ?DataSourceType
   {
     if (empty($dataSourceName)) {

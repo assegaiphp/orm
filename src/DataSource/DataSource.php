@@ -238,9 +238,7 @@ class DataSource implements DataSourceInterface
    */
   private function resolveOptions(DataSourceOptions $options): DataSourceOptions
   {
-    $databaseConfigs = OrmRuntime::databaseConfigs();
-    $type = $options->type->value;
-    $databaseConfig = $databaseConfigs[$type][$options->name] ?? null;
+    $databaseConfig = OrmRuntime::databaseConfig($options->type, $options->name);
 
     if (empty($databaseConfig)) {
       return $options;
@@ -286,10 +284,11 @@ class DataSource implements DataSourceInterface
   {
     if (empty($options->username) && empty($options->password)) {
       $this->usesSharedConnection = true;
-      return DBFactory::getMySQLConnection(dbName: $options->name);
+      return DBFactory::getSQLConnection(dbName: $options->name, dialect: $this->getDialect());
     }
 
-    $dsn = DBFactory::buildMySqlDsn($options->host, $options->port, $options->name, $options->charSet);
+    $database = OrmRuntime::databaseName($options->type, $options->name);
+    $dsn = DBFactory::buildMySqlDsn($options->host, $options->port, $database, $options->charSet);
     return new PDO(dsn: $dsn, username: $options->username, password: $options->password);
   }
 
@@ -303,7 +302,8 @@ class DataSource implements DataSourceInterface
       return DBFactory::getPostgresSQLConnection(dbName: $options->name);
     }
 
-    $dsn = DBFactory::buildPostgreSqlDsn($options->host, $options->port, $options->name);
+    $database = OrmRuntime::databaseName($options->type, $options->name);
+    $dsn = DBFactory::buildPostgreSqlDsn($options->host, $options->port, $database);
     return new PDO(dsn: $dsn, username: $options->username, password: $options->password);
   }
 
@@ -324,7 +324,8 @@ class DataSource implements DataSourceInterface
       );
     }
 
-    $dsn = DBFactory::buildMsSqlDsn($options->host, $options->port, $options->name, $options->trustServerCertificate);
+    $database = OrmRuntime::databaseName($options->type, $options->name);
+    $dsn = DBFactory::buildMsSqlDsn($options->host, $options->port, $database, $options->trustServerCertificate);
     return new PDO(dsn: $dsn, username: $options->username, password: $options->password);
   }
 
