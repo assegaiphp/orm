@@ -7,6 +7,8 @@ use Assegai\Orm\DataSource\DataSource;
 use Assegai\Orm\DataSource\DataSourceFactory;
 use Assegai\Orm\DataSource\DataSourceOptions;
 use Assegai\Orm\DataSource\SQLCharacterSet;
+use Assegai\Orm\DataSource\Schema;
+use Assegai\Orm\DataSource\SchemaOptions;
 use Assegai\Orm\DataSource\SQLiteDataSource;
 use Assegai\Orm\Enumerations\DataSourceType;
 use Assegai\Orm\Util\SqlDialectHelper;
@@ -15,9 +17,56 @@ use Assegai\Orm\Support\OrmRuntime;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use Unit\mocks\MockEntity;
 
 final class ConnectionConfigTest extends TestCase
 {
+    public function testResolvesPhysicalDatabaseNamesWithoutChangingSourceKeys(): void
+    {
+        OrmRuntime::configure(['databases' => [
+            'mysql' => [
+                'app' => ['name' => 'app_prod'],
+                'unchanged' => [],
+                'legacy' => ['database' => 'legacy_prod', 'name' => 'ignored'],
+                'maria_fallback' => ['name' => 'maria_shared'],
+            ],
+            'mariadb' => ['app' => ['name' => 'maria_prod']],
+            'pgsql' => ['app' => ['name' => 'pg_prod']],
+            'mssql' => ['app' => ['name' => 'ms_prod']],
+        ]]);
+
+        try {
+            self::assertSame('app_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'app'));
+            self::assertSame('unchanged', OrmRuntime::databaseName(DataSourceType::MYSQL, 'unchanged'));
+            self::assertSame('legacy_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'legacy'));
+            self::assertSame('maria_prod', OrmRuntime::databaseName(DataSourceType::MARIADB, 'app'));
+            self::assertSame('maria_shared', OrmRuntime::databaseName(DataSourceType::MARIADB, 'maria_fallback'));
+            self::assertSame('pg_prod', OrmRuntime::databaseName(DataSourceType::POSTGRESQL, 'app'));
+            self::assertSame('ms_prod', OrmRuntime::databaseName(DataSourceType::MSSQL, 'app'));
+
+            $source = (new ReflectionClass(DataSource::class))->newInstanceWithoutConstructor();
+            $options = (new ReflectionClass(DataSource::class))->getMethod('resolveOptions')->invoke(
+                $source,
+                new DataSourceOptions(entities: [], name: 'app', type: DataSourceType::MYSQL),
+            );
+            self::assertSame('app', $options->name);
+
+            $ddl = (new ReflectionClass(Schema::class))->getMethod('getDDLStatementFromEntity');
+            self::assertStringContainsString('`app_prod`.`mocks`', $ddl->invoke(
+                null,
+                MockEntity::class,
+                new SchemaOptions(dbName: 'app', dialect: SQLDialect::MYSQL),
+            ));
+            self::assertStringContainsString('`maria_prod`.`mocks`', $ddl->invoke(
+                null,
+                MockEntity::class,
+                new SchemaOptions(dbName: 'app', dialect: SQLDialect::MARIADB),
+            ));
+        } finally {
+            OrmRuntime::configure([]);
+        }
+    }
+
     public function testIncludesConfiguredCharsetInMySqlDsn(): void
     {
         $dsn = DBFactory::buildMySqlDsn('localhost', 3306, 'assegai', SQLCharacterSet::UTF8MB4);

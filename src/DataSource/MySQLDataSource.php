@@ -21,18 +21,18 @@ class MySQLDataSource implements DataSourceInterface
   protected PDO $client;
 
   /** @noinspection DuplicatedCode */
-  public function __construct(protected string $name)
+  public function __construct(protected string $name, DataSourceType $type = DataSourceType::MYSQL)
   {
-    $databases = OrmRuntime::databaseConfigs();
+    $config = OrmRuntime::databaseConfig($type, $name);
 
-    if (!isset($databases[$this->type->value]) || !isset($databases[$this->type->value][$name])) {
+    if ($config === null) {
       throw new InvalidArgumentException("Database $name not found.");
     }
 
     $options = DataSourceOptions::fromArray([
-      ...$databases[$this->type->value][$name],
-      'name' => $name,
-      'type' => $this->type,
+      ...$config,
+      'database' => OrmRuntime::databaseName($type, $name),
+      'type' => $type,
     ]);
     $user = $options->username ?? 'root';
     $password = $options->password ?? '';

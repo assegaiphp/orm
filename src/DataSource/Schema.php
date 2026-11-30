@@ -20,6 +20,7 @@ use Assegai\Orm\Migrations\SchemaChangeManifest;
 use Assegai\Orm\Queries\DDL\DDLAddStatement;
 use Assegai\Orm\Queries\DDL\DDLChangeStatement;
 use Assegai\Orm\Queries\DDL\DDLDropStatement;
+use Assegai\Orm\Support\OrmRuntime;
 use Assegai\Orm\Util\SqlDialectHelper;
 use PDO;
 use PDOException;
@@ -1335,7 +1336,13 @@ SQL;
 
   private static function getQualifiedTableName(string $tableName, SchemaOptions $options): string
   {
-    return SqlDialectHelper::qualifyTable($tableName, $options->dbName, $options->dialect, $options->schema);
+    $database = match ($options->dialect) {
+      SQLDialect::MYSQL => OrmRuntime::databaseName(DataSourceType::MYSQL, $options->dbName),
+      SQLDialect::MARIADB => OrmRuntime::databaseName(DataSourceType::MARIADB, $options->dbName),
+      default => $options->dbName,
+    };
+
+    return SqlDialectHelper::qualifyTable($tableName, $database, $options->dialect, $options->schema);
   }
 
   private static function getMsSqlRenameSource(string $tableName, SchemaOptions $options): string

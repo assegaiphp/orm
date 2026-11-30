@@ -268,6 +268,35 @@ $firstNote = $notes->findOne(['id' => 1])->getFirst();
 
 ## Using it inside Assegai
 
+### Use a stable data source key across environments
+
+Keep the same data source key in your code and set `name` in the database
+configuration when the server uses a different database name:
+
+```php
+return [
+  'databases' => [
+    'mysql' => [
+      'my_db_a' => [
+        'name' => 'my_db_a_prod',
+        // Keep the host, credentials, and other connection options here.
+      ],
+    ],
+  ],
+];
+```
+
+Keep using `mysql:my_db_a` in module configuration or `my_db_a` when
+constructing a named ORM data source. ORM connects to `my_db_a_prod` with
+this configuration. Omit `name` to use the key as the database name. If an
+entry already has a `database` option, that option takes precedence.
+
+The override applies to MySQL, MariaDB, PostgreSQL, and SQL Server. SQLite
+continues to use its `path` option. PostgreSQL and SQL Server schemas within
+a database are configured separately.
+
+### Inject a repository
+
 Inside Assegai, import `OrmModule` once or let `assegai add orm` wire it for you. That module registers the repository
 resolver so `#[InjectRepository(...)]` can participate in the framework injector cleanly.
 
