@@ -27,7 +27,8 @@ final class ConnectionConfigTest extends TestCase
             'mysql' => [
                 'app' => ['name' => 'app_prod'],
                 'unchanged' => [],
-                'legacy' => ['database' => 'legacy_prod', 'name' => 'ignored'],
+                'both' => ['database' => 'older_prod', 'name' => 'preferred_prod'],
+                'database_only' => ['database' => 'older_prod'],
                 'maria_fallback' => ['name' => 'maria_shared'],
             ],
             'mariadb' => ['app' => ['name' => 'maria_prod']],
@@ -38,7 +39,8 @@ final class ConnectionConfigTest extends TestCase
         try {
             self::assertSame('app_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'app'));
             self::assertSame('unchanged', OrmRuntime::databaseName(DataSourceType::MYSQL, 'unchanged'));
-            self::assertSame('legacy_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'legacy'));
+            self::assertSame('preferred_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'both'));
+            self::assertSame('database_only', OrmRuntime::databaseName(DataSourceType::MYSQL, 'database_only'));
             self::assertSame('maria_prod', OrmRuntime::databaseName(DataSourceType::MARIADB, 'app'));
             self::assertSame('maria_shared', OrmRuntime::databaseName(DataSourceType::MARIADB, 'maria_fallback'));
             self::assertSame('pg_prod', OrmRuntime::databaseName(DataSourceType::POSTGRESQL, 'app'));
@@ -72,6 +74,22 @@ final class ConnectionConfigTest extends TestCase
         $dsn = DBFactory::buildMySqlDsn('localhost', 3306, 'assegai', SQLCharacterSet::UTF8MB4);
 
         self::assertSame('mysql:host=127.0.0.1;port=3306;dbname=assegai;charset=utf8mb4', $dsn);
+    }
+
+    public function testOneApplicationKeyCanAddressDifferentDatabasesByEnvironment(): void
+    {
+        $logical = 'lenga_db';
+        try {
+            foreach (['staging_lenga_db', 'u787858_lenga_db'] as $physical) {
+                OrmRuntime::configure(['databases' => ['mariadb' => [$logical => ['name' => $physical]]]]);
+                self::assertSame($physical, OrmRuntime::databaseName(DataSourceType::MARIADB, $logical));
+                self::assertSame('mysql:host=127.0.0.1;port=3306;dbname=' . $physical, DBFactory::buildMySqlDsn(
+                    '127.0.0.1', 3306, OrmRuntime::databaseName(DataSourceType::MARIADB, $logical), charSet: null,
+                ));
+            }
+        } finally {
+            OrmRuntime::configure([]);
+        }
     }
 
     public function testNormalizesLocalhostToTcpForPortBasedMySqlConnections(): void
@@ -168,13 +186,17 @@ final class ConnectionConfigTest extends TestCase
 
     public function testMsSqlSharedConnectionsArePartitionedByCertificateTrustPolicy(): void
     {
-        $reflection = new ReflectionClass(DBFactory::class);
-        $getCacheKey = $reflection->getMethod('getConnectionCacheKey');
-
-        $verifiedKey = $getCacheKey->invoke(null, 'production', SQLDialect::MSSQL, false);
-        $trustedKey = $getCacheKey->invoke(null, 'production', SQLDialect::MSSQL, true);
-
-        self::assertNotSame($verifiedKey, $trustedKey);
+        OrmRuntime::configure(['databases' => ['mssql' => ['app' => ['name' => 'production']]]]);
+        try {
+            $poolEntry = new ReflectionClass(DBFactory::class)->getMethod('poolEntry');
+            $verified = $poolEntry->invoke(null, 'app', SQLDialect::MSSQL, false);
+            $trusted = $poolEntry->invoke(null, 'app', SQLDialect::MSSQL, true);
+            self::assertNotNull($verified);
+            self::assertNotNull($trusted);
+            self::assertNotSame($verified, $trusted);
+        } finally {
+            OrmRuntime::configure([]);
+        }
     }
 
     public function testDoesNotQualifyMsSqlTablesWithDatabaseName(): void

@@ -2,6 +2,7 @@
 
 namespace Assegai\Orm\Support;
 
+use Assegai\Common\Database\DatabaseName;
 use Assegai\Orm\Enumerations\DataSourceType;
 
 final class OrmRuntime
@@ -73,9 +74,7 @@ final class OrmRuntime
    */
   public static function databaseName(DataSourceType $type, string $source): string
   {
-    $config = self::databaseConfig($type, $source);
-
-    return $config['database'] ?? $config['name'] ?? $source;
+    return DatabaseName::resolve($source, self::databaseConfig($type, $source) ?? []);
   }
 
   public static function resolveDatabaseType(?string $dataSourceName): ?DataSourceType

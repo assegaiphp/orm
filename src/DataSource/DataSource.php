@@ -175,6 +175,7 @@ class DataSource implements DataSourceInterface
           $this->getConnectionIdentifierForDisconnect(),
           $this->getDialect(),
           $this->getSharedConnectionTrustPolicy(),
+          $this->connection,
         );
       }
     } catch (PDOException) {
@@ -203,6 +204,7 @@ class DataSource implements DataSourceInterface
         $this->getConnectionIdentifierForDisconnect(),
         $this->getDialect(),
         $this->getSharedConnectionTrustPolicy(),
+        $this->connection,
       );
     } elseif ($this->connection->inTransaction()) {
       $this->connection->rollBack();

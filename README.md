@@ -271,14 +271,16 @@ $firstNote = $notes->findOne(['id' => 1])->getFirst();
 ### Use a stable data source key across environments
 
 Keep the same data source key in your code and set `name` in the database
-configuration when the server uses a different database name:
+configuration when the server uses a different database name. Local,
+staging and production can each assign a different name without changing
+application code:
 
 ```php
 return [
   'databases' => [
     'mysql' => [
-      'my_db_a' => [
-        'name' => 'my_db_a_prod',
+      'lenga_db' => [
+        'name' => 'hosting_lenga_db',
         // Keep the host, credentials, and other connection options here.
       ],
     ],
@@ -286,10 +288,13 @@ return [
 ];
 ```
 
-Keep using `mysql:my_db_a` in module configuration or `my_db_a` when
-constructing a named ORM data source. ORM connects to `my_db_a_prod` with
-this configuration. Omit `name` to use the key as the database name. If an
-entry already has a `database` option, that option takes precedence.
+Keep using `mysql:lenga_db` in module configuration or `lenga_db` when
+constructing a named ORM data source. ORM connects to `hosting_lenga_db`
+with this configuration. Set `name` in each environment's private
+configuration. The key used by code stays the same. Omit `name` when
+the physical database has the same name as the key. If a named connection
+currently uses a `database` override, rename that config entry to `name`
+before upgrading.
 
 The override applies to MySQL, MariaDB, PostgreSQL, and SQL Server. SQLite
 continues to use its `path` option. PostgreSQL and SQL Server schemas within
