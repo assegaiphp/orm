@@ -171,12 +171,7 @@ class DataSource implements DataSourceInterface
       DBFactory::applyConnectionAttributes($this->connection, SqlDialectHelper::fromDataSourceType($this->type));
 
       if ($this->usesSharedConnection) {
-        DBFactory::retainSharedConnection(
-          $this->getConnectionIdentifierForDisconnect(),
-          $this->getDialect(),
-          $this->getSharedConnectionTrustPolicy(),
-          $this->connection,
-        );
+        DBFactory::retainSharedConnection($options->name, connection: $this->connection);
       }
     } catch (PDOException) {
       throw new DataSourceConnectionException($this->type);
@@ -200,12 +195,7 @@ class DataSource implements DataSourceInterface
     }
 
     if ($this->usesSharedConnection && $this->options instanceof DataSourceOptions) {
-      DBFactory::releaseSharedConnection(
-        $this->getConnectionIdentifierForDisconnect(),
-        $this->getDialect(),
-        $this->getSharedConnectionTrustPolicy(),
-        $this->connection,
-      );
+      DBFactory::releaseSharedConnection($this->options->name, connection: $this->connection);
     } elseif ($this->connection->inTransaction()) {
       $this->connection->rollBack();
     }
@@ -340,26 +330,10 @@ class DataSource implements DataSourceInterface
     $this->usesSharedConnection = true;
 
     if ($this->isDirectSqlitePath($path)) {
-      return DBFactory::getSQLiteConnection(dbName: $path);
+      return DBFactory::getSQLiteConnection(dbName: $options->name, path: $path);
     }
 
     return DBFactory::getSQLiteConnection(dbName: $options->name);
-  }
-
-  private function getConnectionIdentifierForDisconnect(): string
-  {
-    if ($this->type === DataSourceType::SQLITE) {
-      return $this->options->path ?? $this->options->name;
-    }
-
-    return $this->options->name;
-  }
-
-  private function getSharedConnectionTrustPolicy(): ?bool
-  {
-    return $this->type === DataSourceType::MSSQL
-      ? $this->options->trustServerCertificate
-      : null;
   }
 
   private function isDirectSqlitePath(string $path): bool

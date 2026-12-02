@@ -74,7 +74,10 @@ final class OrmRuntime
    */
   public static function databaseName(DataSourceType $type, string $source): string
   {
-    return DatabaseName::resolve($source, self::databaseConfig($type, $source) ?? []);
+    $config = self::databaseConfig($type, $source);
+
+    // The ORM's published named-connection configuration gives database precedence.
+    return DatabaseName::resolve($source, ['name' => $config['database'] ?? $config['name'] ?? null]);
   }
 
   public static function resolveDatabaseType(?string $dataSourceName): ?DataSourceType
