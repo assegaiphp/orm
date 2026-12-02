@@ -9,6 +9,7 @@ use Assegai\Orm\Support\OrmRuntime;
 use Assegai\Orm\Util\SqlDialectHelper;
 use PDO;
 use PDOException;
+use WeakMap;
 
 /**
  * The `DBFactory` class houses static methods for creating **Database
@@ -39,6 +40,9 @@ final class DBFactory
         'sqlite' => [],
         'mongodb' => [],
     ];
+
+    /** @var WeakMap<PDO, array{string, string}>|null */
+    private static ?WeakMap $poolEntries = null;
 
     /**
      * @param string $dbName
@@ -79,38 +83,69 @@ final class DBFactory
 
     private static function getMysqlFamilyConnection(string $dbName, DataSourceType $driver): PDO
     {
-        $type = OrmRuntime::databaseConfigType($driver, $dbName)->value;
-        self::ensureDriverIsAvailable(SQLDialect::MYSQL);
+        return self::getNamedSqlConnection($dbName, $driver);
+    }
 
-        if (empty($dbName)) {
-            throw new DataSourceConnectionException();
+    private static function getNamedSqlConnection(string $key, DataSourceType $type, ?bool $trust = null): PDO
+    {
+        $dialect = SqlDialectHelper::fromDataSourceType($type);
+        self::ensureDriverIsAvailable($dialect);
+        $pool = OrmRuntime::databaseConfigType($type, $key)->value;
+        $settings = $key !== '' ? self::namedSqlSettings($key, $type, $trust) : null;
+        if ($settings === null) {
+            throw new DataSourceConnectionException($type);
         }
 
-        if (!isset(self::$connections[$type][$dbName]) || empty(self::$connections[$type][$dbName])) {
-            self::validateDatabaseDetails(type: $type, dbName: $dbName);
-            $config = OrmRuntime::databaseConfigs()[$type][$dbName];
-
+        [$dsn, $username, $password] = $settings;
+        $entry = self::namedSqlCacheKey($key, $settings);
+        if (!isset(self::$connections[$pool][$entry])) {
             try {
-                $options = DataSourceOptions::fromArray([
-                    ...$config,
-                    'database' => OrmRuntime::databaseName($driver, $dbName),
-                    'type' => $driver,
-                ]);
-                $user = $options->username ?? 'root';
-                $password = $options->password ?? '';
-
-                self::$connections[$type][$dbName] = new PDO(
-                    dsn: self::buildMySqlDsn($options->host, $options->port, $options->name, $options->charSet),
-                    username: $user,
-                    password: $password
-                );
-                self::applyConnectionAttributes(self::$connections[$type][$dbName], SQLDialect::MYSQL);
+                $connection = new PDO($dsn, $username, $password);
+                self::applyConnectionAttributes($connection, $dialect);
+                self::rememberConnection($pool, $entry, $connection);
             } catch (PDOException) {
-                throw new DataSourceConnectionException();
+                throw new DataSourceConnectionException($type);
             }
         }
 
-        return self::$connections[$type][$dbName];
+        return self::$connections[$pool][$entry];
+    }
+
+    /** @return array{string, string, string}|null */
+    private static function namedSqlSettings(string $key, DataSourceType $type, ?bool $trust): ?array
+    {
+        $config = OrmRuntime::databaseConfig($type, $key);
+        if ($config === null) {
+            return null;
+        }
+        $options = DataSourceOptions::fromArray([
+            ...$config,
+            'database' => OrmRuntime::databaseName($type, $key),
+            'type' => $type,
+        ]);
+        [$dsn, $defaultUser] = match ($type) {
+            DataSourceType::MSSQL => [
+                self::buildMsSqlDsn($options->host, $options->port, $options->name, $trust ?? $options->trustServerCertificate),
+                'sa',
+            ],
+            DataSourceType::POSTGRESQL => [self::buildPostgreSqlDsn($options->host, $options->port, $options->name), 'postgres'],
+            default => [self::buildMySqlDsn($options->host, $options->port, $options->name, $options->charSet), 'root'],
+        };
+
+        return [$dsn, $options->username ?? $defaultUser, $options->password ?? ''];
+    }
+
+    /** @param array{string, string, string} $settings */
+    private static function namedSqlCacheKey(string $key, array $settings): string
+    {
+        return hash('sha256', serialize([$key, $settings]));
+    }
+
+    private static function rememberConnection(string $pool, string $entry, PDO $connection): void
+    {
+        self::$connections[$pool][$entry] = $connection;
+        self::$poolEntries ??= new WeakMap();
+        self::$poolEntries[$connection] = [$pool, $entry];
     }
 
     /**
@@ -239,38 +274,7 @@ final class DBFactory
      */
     public static function getPostgresSQLConnection(string $dbName): PDO
     {
-        $type = 'pgsql';
-        self::ensureDriverIsAvailable(SQLDialect::POSTGRESQL);
-
-        if (empty($dbName)) {
-            throw new DataSourceConnectionException();
-        }
-
-        if (!isset(self::$connections[$type][$dbName]) || empty(self::$connections[$type][$dbName])) {
-            self::validateDatabaseDetails(type: $type, dbName: $dbName);
-            $config = OrmRuntime::databaseConfigs()[$type][$dbName];
-
-            try {
-                $options = DataSourceOptions::fromArray([
-                    ...$config,
-                    'database' => OrmRuntime::databaseName(DataSourceType::POSTGRESQL, $dbName),
-                    'type' => DataSourceType::POSTGRESQL,
-                ]);
-                $user = $options->username ?? 'postgres';
-                $password = $options->password ?? '';
-
-                self::$connections[$type][$dbName] = new PDO(
-                    dsn: self::buildPostgreSqlDsn($options->host, $options->port, $options->name),
-                    username: $user,
-                    password: $password
-                );
-                self::applyConnectionAttributes(self::$connections[$type][$dbName], SQLDialect::POSTGRESQL);
-            } catch (PDOException) {
-                throw new DataSourceConnectionException(DataSourceType::POSTGRESQL);
-            }
-        }
-
-        return self::$connections[$type][$dbName];
+        return self::getNamedSqlConnection($dbName, DataSourceType::POSTGRESQL);
     }
 
     public static function buildPostgreSqlDsn(string $host, int $port, string $database): string
@@ -316,41 +320,7 @@ final class DBFactory
      */
     public static function getMsSqlConnection(string $dbName, ?bool $trustServerCertificate = null): PDO
     {
-        $type = 'mssql';
-        self::ensureDriverIsAvailable(SQLDialect::MSSQL);
-
-        if (empty($dbName)) {
-            throw new DataSourceConnectionException(DataSourceType::MSSQL);
-        }
-
-        self::validateDatabaseDetails(type: $type, dbName: $dbName);
-        $config = OrmRuntime::databaseConfigs()[$type][$dbName];
-
-        $options = DataSourceOptions::fromArray([
-            ...$config,
-            'database' => OrmRuntime::databaseName(DataSourceType::MSSQL, $dbName),
-            'type' => DataSourceType::MSSQL,
-        ]);
-        $trustServerCertificate ??= $options->trustServerCertificate;
-        $cacheKey = self::getMsSqlCacheKey($dbName, $trustServerCertificate);
-
-        if (!isset(self::$connections[$type][$cacheKey]) || empty(self::$connections[$type][$cacheKey])) {
-            try {
-                $user = $options->username ?? 'sa';
-                $password = $options->password ?? '';
-
-                self::$connections[$type][$cacheKey] = new PDO(
-                    dsn: self::buildMsSqlDsn($options->host, $options->port, $options->name, $trustServerCertificate),
-                    username: $user,
-                    password: $password
-                );
-                self::applyConnectionAttributes(self::$connections[$type][$cacheKey], SQLDialect::MSSQL);
-            } catch (PDOException) {
-                throw new DataSourceConnectionException(DataSourceType::MSSQL);
-            }
-        }
-
-        return self::$connections[$type][$cacheKey];
+        return self::getNamedSqlConnection($dbName, DataSourceType::MSSQL, $trustServerCertificate);
     }
 
     /**
@@ -382,8 +352,9 @@ final class DBFactory
             $cacheKey = self::getSqliteCacheKey($dbName, $path);
 
             if (!isset(self::$connections[$type][$cacheKey]) || empty(self::$connections[$type][$cacheKey])) {
-                self::$connections[$type][$cacheKey] = new PDO(dsn: "sqlite:$path");
-                self::applyConnectionAttributes(self::$connections[$type][$cacheKey], SQLDialect::SQLITE);
+                $connection = new PDO(dsn: "sqlite:$path");
+                self::applyConnectionAttributes($connection, SQLDialect::SQLITE);
+                self::rememberConnection($type, $cacheKey, $connection);
             }
 
             return self::$connections[$type][$cacheKey];
@@ -418,75 +389,68 @@ final class DBFactory
         string $dbName,
         ?SQLDialect $dialect = SQLDialect::MYSQL,
         ?bool $trustServerCertificate = null,
+        ?PDO $connection = null,
     ): void
     {
-        $type = self::getConnectionPoolType($dialect, $dbName);
-        $cacheKey = self::getConnectionCacheKey($dbName, $dialect, $trustServerCertificate);
+        $entry = self::poolEntry($dbName, $dialect, $trustServerCertificate, $connection);
+        if ($entry === null) {
+            return;
+        }
 
+        [$type, $cacheKey] = $entry;
         self::$sharedConnectionReferences[$type][$cacheKey] = (self::$sharedConnectionReferences[$type][$cacheKey] ?? 0) + 1;
     }
 
-    private static function getConnectionPoolType(?SQLDialect $dialect, string $dbName): string
-    {
-        return match ($dialect) {
-            SQLDialect::MARIADB => OrmRuntime::databaseConfigType(DataSourceType::MARIADB, $dbName)->value,
-            SQLDialect::MSSQL => 'mssql',
-            SQLDialect::POSTGRESQL => 'pgsql',
-            SQLDialect::SQLITE => 'sqlite',
-            default => 'mysql',
-        };
-    }
-
-    private static function getConnectionCacheKey(
+    /** @return array{string, string}|null */
+    private static function poolEntry(
         string $dbName,
         ?SQLDialect $dialect,
-        ?bool $trustServerCertificate = null,
-    ): string
+        ?bool $trustServerCertificate,
+        ?PDO $connection = null,
+    ): ?array
     {
-        return match ($dialect) {
-            SQLDialect::MSSQL => self::getMsSqlCacheKey(
-                $dbName,
-                $trustServerCertificate ?? self::getConfiguredMsSqlTrustServerCertificate($dbName),
-            ),
-            SQLDialect::SQLITE => self::getSqliteCacheKey($dbName),
-            default => $dbName,
+        // A borrower can outlive the runtime configuration under which it opened the connection.
+        if ($connection !== null) {
+            return self::$poolEntries[$connection] ?? null;
+        }
+        if ($dialect === SQLDialect::SQLITE) {
+            return ['sqlite', self::getSqliteCacheKey($dbName)];
+        }
+
+        $type = match ($dialect) {
+            SQLDialect::MARIADB => DataSourceType::MARIADB,
+            SQLDialect::MSSQL => DataSourceType::MSSQL,
+            SQLDialect::POSTGRESQL => DataSourceType::POSTGRESQL,
+            default => DataSourceType::MYSQL,
         };
-    }
+        $settings = self::namedSqlSettings($dbName, $type, $trustServerCertificate);
 
-    private static function getMsSqlCacheKey(string $dbName, bool $trustServerCertificate): string
-    {
-        return $dbName . ':' . ($trustServerCertificate ? 'trust' : 'verify');
-    }
-
-    private static function getConfiguredMsSqlTrustServerCertificate(string $dbName): bool
-    {
-        $config = OrmRuntime::databaseConfigs()['mssql'][$dbName] ?? [];
-
-        return DataSourceOptions::fromArray($config)->trustServerCertificate;
+        return $settings === null ? null : [
+            OrmRuntime::databaseConfigType($type, $dbName)->value,
+            self::namedSqlCacheKey($dbName, $settings),
+        ];
     }
 
     public static function releaseSharedConnection(
         string $dbName,
         ?SQLDialect $dialect = SQLDialect::MYSQL,
         ?bool $trustServerCertificate = null,
+        ?PDO $connection = null,
     ): void
     {
-        $type = self::getConnectionPoolType($dialect, $dbName);
-        $cacheKey = self::getConnectionCacheKey($dbName, $dialect, $trustServerCertificate);
-
-        if (!isset(self::$sharedConnectionReferences[$type][$cacheKey])) {
-            self::disconnectConnection($dbName, $dialect, $trustServerCertificate);
+        $entry = self::poolEntry($dbName, $dialect, $trustServerCertificate, $connection);
+        if ($entry === null) {
             return;
         }
 
-        self::$sharedConnectionReferences[$type][$cacheKey]--;
-
-        if (self::$sharedConnectionReferences[$type][$cacheKey] > 0) {
+        [$type, $cacheKey] = $entry;
+        $references = self::$sharedConnectionReferences[$type][$cacheKey] ?? 0;
+        if ($references > 1) {
+            self::$sharedConnectionReferences[$type][$cacheKey] = $references - 1;
             return;
         }
 
-        unset(self::$sharedConnectionReferences[$type][$cacheKey]);
-        self::disconnectConnection($dbName, $dialect, $trustServerCertificate);
+        self::disconnectPoolEntry($type, $cacheKey);
     }
 
     public static function disconnectConnection(
@@ -495,18 +459,26 @@ final class DBFactory
         ?bool $trustServerCertificate = null,
     ): void
     {
-        $type = self::getConnectionPoolType($dialect, $dbName);
-        $cacheKey = self::getConnectionCacheKey($dbName, $dialect, $trustServerCertificate);
+        $entry = self::poolEntry($dbName, $dialect, $trustServerCertificate);
+        if ($entry !== null) {
+            self::disconnectPoolEntry(...$entry);
+        }
+    }
+
+    private static function disconnectPoolEntry(string $type, string $cacheKey): void
+    {
         $connection = self::$connections[$type][$cacheKey] ?? null;
 
         unset(self::$sharedConnectionReferences[$type][$cacheKey]);
-
-        if ($connection instanceof PDO && $connection->inTransaction()) {
-            $connection->rollBack();
-        }
-
-        self::$connections[$type][$cacheKey] = null;
         unset(self::$connections[$type][$cacheKey]);
+        if ($connection instanceof PDO) {
+            if (self::$poolEntries !== null) {
+                unset(self::$poolEntries[$connection]);
+            }
+            if ($connection->inTransaction()) {
+                $connection->rollBack();
+            }
+        }
     }
 
     public static function getRequiredPdoExtension(SQLDialect $dialect): ?string
