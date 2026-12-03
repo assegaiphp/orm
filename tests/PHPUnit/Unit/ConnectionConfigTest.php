@@ -14,6 +14,7 @@ use Assegai\Orm\Enumerations\DataSourceType;
 use Assegai\Orm\Util\SqlDialectHelper;
 use Assegai\Orm\Enumerations\SQLDialect;
 use Assegai\Orm\Support\OrmRuntime;
+use LogicException;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -39,8 +40,8 @@ final class ConnectionConfigTest extends TestCase
         try {
             self::assertSame('app_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'app'));
             self::assertSame('unchanged', OrmRuntime::databaseName(DataSourceType::MYSQL, 'unchanged'));
-            self::assertSame('preferred_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'both'));
-            self::assertSame('database_only', OrmRuntime::databaseName(DataSourceType::MYSQL, 'database_only'));
+            self::assertSame('older_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'both'));
+            self::assertSame('older_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'database_only'));
             self::assertSame('maria_prod', OrmRuntime::databaseName(DataSourceType::MARIADB, 'app'));
             self::assertSame('maria_shared', OrmRuntime::databaseName(DataSourceType::MARIADB, 'maria_fallback'));
             self::assertSame('pg_prod', OrmRuntime::databaseName(DataSourceType::POSTGRESQL, 'app'));
@@ -58,6 +59,11 @@ final class ConnectionConfigTest extends TestCase
                 null,
                 MockEntity::class,
                 new SchemaOptions(dbName: 'app', dialect: SQLDialect::MYSQL),
+            ));
+            self::assertStringContainsString('`older_prod`.`mocks`', $ddl->invoke(
+                null,
+                MockEntity::class,
+                new SchemaOptions(dbName: 'both', dialect: SQLDialect::MYSQL),
             ));
             self::assertStringContainsString('`maria_prod`.`mocks`', $ddl->invoke(
                 null,
@@ -188,12 +194,14 @@ final class ConnectionConfigTest extends TestCase
     {
         OrmRuntime::configure(['databases' => ['mssql' => ['app' => ['name' => 'production']]]]);
         try {
-            $poolEntry = new ReflectionClass(DBFactory::class)->getMethod('poolEntry');
-            $verified = $poolEntry->invoke(null, 'app', SQLDialect::MSSQL, false);
-            $trusted = $poolEntry->invoke(null, 'app', SQLDialect::MSSQL, true);
-            self::assertNotNull($verified);
-            self::assertNotNull($trusted);
-            self::assertNotSame($verified, $trusted);
+            $factory = new ReflectionClass(DBFactory::class);
+            $settings = $factory->getMethod('namedSqlSettings');
+            $cacheKey = $factory->getMethod('namedSqlCacheKey');
+            $verified = $settings->invoke(null, 'app', DataSourceType::MSSQL, false);
+            $trusted = $settings->invoke(null, 'app', DataSourceType::MSSQL, true);
+            self::assertStringContainsString('TrustServerCertificate=no', $verified[0]);
+            self::assertStringContainsString('TrustServerCertificate=yes', $trusted[0]);
+            self::assertNotSame($cacheKey->invoke(null, 'app', $verified), $cacheKey->invoke(null, 'app', $trusted));
         } finally {
             OrmRuntime::configure([]);
         }
@@ -273,6 +281,60 @@ final class ConnectionConfigTest extends TestCase
         $first = null;
         $second = null;
         self::cleanupSqliteFiles($path);
+    }
+
+    public function testRemappedSharedConnectionsRequireTheirHandleForUnambiguousCleanup(): void
+    {
+        $key = 'sqlite_remap_' . bin2hex(random_bytes(6));
+        $firstPath = sys_get_temp_dir() . "/$key-first.sqlite";
+        $secondPath = sys_get_temp_dir() . "/$key-second.sqlite";
+        $options = new DataSourceOptions(entities: [], name: $key, type: DataSourceType::SQLITE);
+        $first = $second = null;
+
+        try {
+            OrmRuntime::configure(['databases' => ['sqlite' => [$key => ['path' => $firstPath]]]]);
+            $first = new DataSource($options);
+            $firstClient = $first->getClient();
+            $firstClient->exec('CREATE TABLE pending (value TEXT)');
+            $firstClient->beginTransaction();
+            $firstClient->exec("INSERT INTO pending VALUES ('first')");
+
+            OrmRuntime::configure(['databases' => ['sqlite' => [$key => ['path' => $secondPath]]]]);
+            $second = new DataSource($options);
+            $secondClient = $second->getClient();
+            self::assertNotSame($firstClient, $secondClient);
+            self::assertSame($secondClient, DBFactory::getSQLiteConnection($key));
+            $secondClient->exec('CREATE TABLE pending (value TEXT)');
+            $secondClient->beginTransaction();
+            $secondClient->exec("INSERT INTO pending VALUES ('second')");
+
+            foreach (['retainSharedConnection', 'releaseSharedConnection', 'disconnectConnection'] as $operation) {
+                try {
+                    DBFactory::$operation($key, SQLDialect::SQLITE);
+                    self::fail("$operation must reject an ambiguous logical name");
+                } catch (LogicException) {
+                    self::assertTrue($firstClient->inTransaction());
+                    self::assertTrue($secondClient->inTransaction());
+                }
+            }
+
+            $first->disconnect();
+            self::assertFalse($firstClient->inTransaction());
+            self::assertSame(0, (int) $firstClient->query('SELECT COUNT(*) FROM pending')->fetchColumn());
+            self::assertTrue($secondClient->inTransaction());
+            self::assertSame('second', $secondClient->query('SELECT value FROM pending')->fetchColumn());
+
+            OrmRuntime::configure([]);
+            DBFactory::disconnectConnection($key, SQLDialect::SQLITE);
+            self::assertFalse($secondClient->inTransaction());
+        } finally {
+            $first?->disconnect();
+            $second?->disconnect();
+            OrmRuntime::configure([]);
+            unset($firstClient, $secondClient);
+            self::cleanupSqliteFiles($firstPath);
+            self::cleanupSqliteFiles($secondPath);
+        }
     }
 
     public function testAppliesSqliteBusyTimeoutPragma(): void

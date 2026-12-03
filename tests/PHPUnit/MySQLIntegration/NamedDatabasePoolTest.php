@@ -10,6 +10,7 @@ use Assegai\Orm\DataSource\DataSourceOptions;
 use Assegai\Orm\Enumerations\DataSourceType;
 use Assegai\Orm\Enumerations\SQLDialect;
 use Assegai\Orm\Support\OrmRuntime;
+use LogicException;
 use PDO;
 use PHPUnit\Framework\TestCase;
 
@@ -32,17 +33,22 @@ final class NamedDatabasePoolTest extends TestCase
         $admin = new PDO("mysql:host=127.0.0.1;port=$port", 'assegai_test', $password);
         $borrowed = [];
         try {
-            foreach ($physicalNames as $physical) {
+            foreach ($physicalNames as $index => $physical) {
                 $admin->exec("CREATE DATABASE `$physical`");
+                $target = $index === 0 ? ['database' => $physical, 'name' => $physicalNames[1]] : ['name' => $physical];
                 OrmRuntime::configure(['databases' => ['mariadb' => [
-                    $logical => [...$credentials, 'name' => $physical],
+                    $logical => [...$credentials, ...$target],
                 ]]]);
                 $source = new DataSource(new DataSourceOptions([], $logical, DataSourceType::MARIADB));
                 self::assertSame($logical, $source->getName());
                 self::assertSame($physical, $source->getDatabaseName());
                 $connection = DBFactory::getMariaDBConnection($logical);
                 $borrowed[] = $connection;
-                DBFactory::retainSharedConnection($logical, SQLDialect::MARIADB, connection: $connection);
+                if ($index === 0) {
+                    DBFactory::retainSharedConnection($logical, SQLDialect::MARIADB);
+                } else {
+                    DBFactory::retainSharedConnection($logical, SQLDialect::MARIADB, connection: $connection);
+                }
                 self::assertSame($physical, $connection->query('SELECT DATABASE()')->fetchColumn());
                 self::assertSame($connection, DBFactory::getMariaDBConnection($logical));
                 $connection->beginTransaction();
@@ -50,10 +56,21 @@ final class NamedDatabasePoolTest extends TestCase
 
             [$first, $second] = $borrowed;
             self::assertNotSame($first, $second);
+            try {
+                DBFactory::releaseSharedConnection($logical, SQLDialect::MARIADB);
+                self::fail('Release by logical name must reject two open physical targets');
+            } catch (LogicException) {
+                self::assertTrue($first->inTransaction());
+                self::assertTrue($second->inTransaction());
+            }
             DBFactory::releaseSharedConnection($logical, SQLDialect::MARIADB, connection: $first);
             self::assertFalse($first->inTransaction());
             self::assertTrue($second->inTransaction());
             self::assertSame($second, DBFactory::getMariaDBConnection($logical));
+
+            OrmRuntime::configure([]);
+            DBFactory::releaseSharedConnection($logical, SQLDialect::MARIADB);
+            self::assertFalse($second->inTransaction());
         } finally {
             foreach ($borrowed as $connection) {
                 DBFactory::releaseSharedConnection($logical, SQLDialect::MARIADB, connection: $connection);

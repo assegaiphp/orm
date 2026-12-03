@@ -291,14 +291,18 @@ return [
 Keep using `mysql:lenga_db` in module configuration or `lenga_db` when
 constructing a named ORM data source. ORM connects to `hosting_lenga_db`
 with this configuration. Set `name` in each environment's private
-configuration. The key used by code stays the same. Omit `name` when
-the physical database has the same name as the key. If a named connection
-currently uses a `database` override, rename that config entry to `name`
-before upgrading.
+configuration. The key used by code stays the same. If neither `name` nor
+`database` is set, ORM uses the key as the database name. Existing
+`database` overrides still work and take precedence over `name`.
 
 The override applies to MySQL, MariaDB, PostgreSQL, and SQL Server. SQLite
 continues to use its `path` option. PostgreSQL and SQL Server schemas within
 a database are configured separately.
+
+If you use `DBFactory` directly and remap a key while connections are open,
+pass the original PDO as the `connection` argument when releasing or
+disconnecting it. A name that matches multiple open connections throws a
+`LogicException` without changing any of them.
 
 ### Inject a repository
 
