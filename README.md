@@ -299,9 +299,10 @@ The override applies to MySQL, MariaDB, PostgreSQL, and SQL Server. SQLite
 continues to use its `path` option. PostgreSQL and SQL Server schemas within
 a database are configured separately.
 
-If you use `DBFactory` directly and remap a key while connections are open,
+If you use `DBFactory` directly, a retain by name can reserve a configured
+target before you open it. If you remap a key while connections are open,
 pass the original PDO as the `connection` argument when releasing or
-disconnecting it. A name that matches multiple open connections throws a
+disconnecting it. A name that matches multiple pool targets throws a
 `LogicException` without changing any of them.
 
 ### Inject a repository

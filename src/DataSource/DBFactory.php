@@ -30,20 +30,11 @@ final class DBFactory
         'mongodb' => [],
     ];
 
-    /**
-     * @var array<string, array<string, int>>
-     */
-    private static array $sharedConnectionReferences = [
-        'mysql' => [],
-        'mariadb' => [],
-        'pgsql' => [],
-        'mssql' => [],
-        'sqlite' => [],
-        'mongodb' => [],
-    ];
+    /** @var array<string, array<string, array{trust: ?bool, names: array<string, array<string, true>>, references: int}>> */
+    private static array $poolEntries = [];
 
-    /** @var WeakMap<PDO, array{pool: string, key: string, trust: ?bool, names: array<string, array<string, true>>}>|null */
-    private static ?WeakMap $poolEntries = null;
+    /** @var WeakMap<PDO, array{string, string}>|null */
+    private static ?WeakMap $connectionEntries = null;
 
     /**
      * @param string $dbName
@@ -91,14 +82,13 @@ final class DBFactory
     {
         $dialect = SqlDialectHelper::fromDataSourceType($type);
         self::ensureDriverIsAvailable($dialect);
-        $pool = OrmRuntime::databaseConfigType($type, $key)->value;
-        $settings = $key !== '' ? self::namedSqlSettings($key, $type, $trust) : null;
-        if ($settings === null) {
+        $target = self::namedSqlTarget($key, $type, $trust);
+        if ($target === null) {
             throw new DataSourceConnectionException($type);
         }
 
+        [$pool, $entry, $settings] = $target;
         [$dsn, $username, $password, $trust] = $settings;
-        $entry = self::namedSqlCacheKey($key, $settings);
         $connection = self::$connections[$pool][$entry] ?? null;
         if ($connection === null) {
             try {
@@ -111,6 +101,17 @@ final class DBFactory
 
         self::rememberConnection($pool, $entry, $connection, $dialect, [$key], $trust);
         return $connection;
+    }
+
+    /** @return array{string, string, array{string, string, string, ?bool}}|null */
+    private static function namedSqlTarget(string $key, DataSourceType $type, ?bool $trust): ?array
+    {
+        $settings = $key !== '' ? self::namedSqlSettings($key, $type, $trust) : null;
+        return $settings === null ? null : [
+            OrmRuntime::databaseConfigType($type, $key)->value,
+            self::namedSqlCacheKey($key, $settings),
+            $settings,
+        ];
     }
 
     /** @return array{string, string, string, ?bool}|null */
@@ -155,12 +156,24 @@ final class DBFactory
     ): void
     {
         self::$connections[$pool][$key] = $connection;
-        self::$poolEntries ??= new WeakMap();
-        $entry = self::$poolEntries[$connection] ?? ['pool' => $pool, 'key' => $key, 'trust' => $trust, 'names' => []];
+        self::$connectionEntries ??= new WeakMap();
+        self::$connectionEntries[$connection] = [$pool, $key];
+        self::rememberPoolEntry($pool, $key, $dialect, $names, $trust);
+    }
+
+    /** @param list<string> $names */
+    private static function rememberPoolEntry(
+        string $pool,
+        string $key,
+        SQLDialect $dialect,
+        array $names,
+        ?bool $trust,
+    ): void
+    {
+        self::$poolEntries[$pool][$key] ??= ['trust' => $trust, 'names' => [], 'references' => 0];
         foreach ($names as $name) {
-            $entry['names'][$dialect->value][$name] = true;
+            self::$poolEntries[$pool][$key]['names'][$dialect->value][$name] = true;
         }
-        self::$poolEntries[$connection] = $entry;
     }
 
     /**
@@ -354,15 +367,11 @@ final class DBFactory
         }
 
         try {
-            $path ??= self::isDirectSqlitePath($dbName)
-                ? $dbName
-                : (OrmRuntime::databaseConfig(DataSourceType::SQLITE, $dbName)['path'] ?? null);
-
-            if (empty($path)) {
+            $path = self::sqliteTarget($dbName, $path);
+            if ($path === null) {
                 throw new DataSourceConnectionException(DataSourceType::SQLITE);
             }
 
-            $path = SqlDialectHelper::normalizeSqlitePath((string)$path);
             $connection = self::$connections[$type][$path] ?? null;
             if ($connection === null) {
                 $connection = new PDO(dsn: "sqlite:$path");
@@ -376,6 +385,15 @@ final class DBFactory
         }
     }
 
+    private static function sqliteTarget(string $dbName, ?string $path = null): ?string
+    {
+        $path ??= self::isDirectSqlitePath($dbName)
+            ? $dbName
+            : (OrmRuntime::databaseConfig(DataSourceType::SQLITE, $dbName)['path'] ?? null);
+
+        return empty($path) ? null : SqlDialectHelper::normalizeSqlitePath((string)$path);
+    }
+
     private static function isDirectSqlitePath(string $path): bool
     {
         return $path === ':memory:'
@@ -385,7 +403,10 @@ final class DBFactory
             || preg_match('/\.(sqlite|sqlite3|db)$/i', $path) === 1;
     }
 
-    /** @throws LogicException If the name identifies multiple open connections. Pass the PDO to select one. */
+    /**
+     * Count a borrower without opening the connection, or retain an exact PDO that is already open.
+     * @throws LogicException If the name has no known target or cannot identify one target safely.
+     */
     public static function retainSharedConnection(
         string $dbName,
         ?SQLDialect $dialect = SQLDialect::MYSQL,
@@ -393,13 +414,51 @@ final class DBFactory
         ?PDO $connection = null,
     ): void
     {
+        $dialect = self::poolDialect($dialect);
         $entry = self::poolEntry($dbName, $dialect, $trustServerCertificate, $connection);
-        if ($entry === null) {
-            return;
+        if ($connection === null) {
+            $target = self::reservationTarget($dbName, $dialect, $trustServerCertificate);
+            if ($target !== null) {
+                [$pool, $key, $trust] = $target;
+                if ($entry !== null && $entry !== [$pool, $key]) {
+                    throw new LogicException('The data source was remapped. Pass the PDO connection explicitly.');
+                }
+                $names = $dialect === SQLDialect::SQLITE ? [$dbName, $key] : [$dbName];
+                self::rememberPoolEntry($pool, $key, $dialect, $names, $trust);
+                $entry = [$pool, $key];
+            } elseif ($entry === null) {
+                throw new LogicException('Configure the data source before retaining it by name.');
+            }
+        }
+        if ($entry !== null) {
+            [$pool, $key] = $entry;
+            self::$poolEntries[$pool][$key]['references']++;
+        }
+    }
+
+    /** @return array{string, string, ?bool}|null */
+    private static function reservationTarget(string $dbName, SQLDialect $dialect, ?bool $trust): ?array
+    {
+        if ($dialect === SQLDialect::SQLITE) {
+            $path = self::sqliteTarget($dbName);
+            return $path === null ? null : ['sqlite', $path, null];
+        }
+        $type = DataSourceType::from($dialect->value);
+        $target = self::namedSqlTarget($dbName, $type, $trust);
+        if ($target === null) {
+            return null;
         }
 
-        [$type, $cacheKey] = $entry;
-        self::$sharedConnectionReferences[$type][$cacheKey] = (self::$sharedConnectionReferences[$type][$cacheKey] ?? 0) + 1;
+        [$pool, $key, [, , , $resolvedTrust]] = $target;
+        return [$pool, $key, $resolvedTrust];
+    }
+
+    private static function poolDialect(?SQLDialect $dialect): SQLDialect
+    {
+        return match ($dialect) {
+            SQLDialect::MARIADB, SQLDialect::MSSQL, SQLDialect::POSTGRESQL, SQLDialect::SQLITE => $dialect,
+            default => SQLDialect::MYSQL,
+        };
     }
 
     /** @return array{string, string}|null */
@@ -411,36 +470,34 @@ final class DBFactory
     ): ?array
     {
         if ($connection !== null) {
-            $entry = self::$poolEntries[$connection] ?? null;
-            return $entry === null ? null : [$entry['pool'], $entry['key']];
+            return self::$connectionEntries[$connection] ?? null;
         }
 
-        $dialect = match ($dialect) {
-            SQLDialect::MARIADB, SQLDialect::MSSQL, SQLDialect::POSTGRESQL, SQLDialect::SQLITE => $dialect,
-            default => SQLDialect::MYSQL,
-        };
+        $dialect = self::poolDialect($dialect);
         $normalizedPath = $dialect === SQLDialect::SQLITE && self::isDirectSqlitePath($dbName)
             ? SqlDialectHelper::normalizeSqlitePath($dbName)
             : $dbName;
 
-        // Cleanup concerns open connections, even after their config is changed or removed.
+        // Use the recorded target, even if its runtime config was removed or remapped.
         $match = null;
-        foreach (self::$poolEntries ?? [] as $entry) {
-            $names = $entry['names'][$dialect->value] ?? [];
-            if ((!isset($names[$dbName]) && !isset($names[$normalizedPath]))
-                || ($dialect === SQLDialect::MSSQL && $trustServerCertificate !== null && $entry['trust'] !== $trustServerCertificate)) {
-                continue;
+        foreach (self::$poolEntries as $pool => $entries) {
+            foreach ($entries as $key => $entry) {
+                $names = $entry['names'][$dialect->value] ?? [];
+                if ((!isset($names[$dbName]) && !isset($names[$normalizedPath]))
+                    || ($dialect === SQLDialect::MSSQL && $trustServerCertificate !== null && $entry['trust'] !== $trustServerCertificate)) {
+                    continue;
+                }
+                if ($match !== null) {
+                    throw new LogicException('Multiple pool targets match this name. Pass the PDO connection explicitly.');
+                }
+                $match = [$pool, $key];
             }
-            if ($match !== null) {
-                throw new LogicException('Multiple open connections match this name. Pass the PDO connection explicitly.');
-            }
-            $match = [$entry['pool'], $entry['key']];
         }
 
         return $match;
     }
 
-    /** @throws LogicException If the name identifies multiple open connections. Pass the PDO to select one. */
+    /** @throws LogicException If the name identifies multiple pool targets. Pass the PDO to select one. */
     public static function releaseSharedConnection(
         string $dbName,
         ?SQLDialect $dialect = SQLDialect::MYSQL,
@@ -454,16 +511,16 @@ final class DBFactory
         }
 
         [$type, $cacheKey] = $entry;
-        $references = self::$sharedConnectionReferences[$type][$cacheKey] ?? 0;
+        $references = self::$poolEntries[$type][$cacheKey]['references'];
         if ($references > 1) {
-            self::$sharedConnectionReferences[$type][$cacheKey] = $references - 1;
+            self::$poolEntries[$type][$cacheKey]['references']--;
             return;
         }
 
         self::disconnectPoolEntry($type, $cacheKey);
     }
 
-    /** @throws LogicException If the name identifies multiple open connections. Pass the PDO to select one. */
+    /** @throws LogicException If the name identifies multiple pool targets. Pass the PDO to select one. */
     public static function disconnectConnection(
         string $dbName,
         ?SQLDialect $dialect = SQLDialect::MYSQL,
@@ -481,11 +538,11 @@ final class DBFactory
     {
         $connection = self::$connections[$type][$cacheKey] ?? null;
 
-        unset(self::$sharedConnectionReferences[$type][$cacheKey]);
+        unset(self::$poolEntries[$type][$cacheKey]);
         unset(self::$connections[$type][$cacheKey]);
         if ($connection instanceof PDO) {
-            if (self::$poolEntries !== null) {
-                unset(self::$poolEntries[$connection]);
+            if (self::$connectionEntries !== null) {
+                unset(self::$connectionEntries[$connection]);
             }
             if ($connection->inTransaction()) {
                 $connection->rollBack();
