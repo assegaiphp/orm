@@ -283,6 +283,110 @@ final class ConnectionConfigTest extends TestCase
         self::cleanupSqliteFiles($path);
     }
 
+    public function testRetainingBeforeOpenKeepsATransactionUntilTheFinalBorrowerReleases(): void
+    {
+        $path = sys_get_temp_dir() . '/assegai-early-' . bin2hex(random_bytes(6)) . '.sqlite';
+        $dialect = SQLDialect::SQLITE;
+
+        try {
+            DBFactory::retainSharedConnection($path, $dialect);
+            DBFactory::retainSharedConnection($path, $dialect);
+            self::assertFileDoesNotExist($path);
+
+            $first = DBFactory::getSQLiteConnection($path);
+            $second = DBFactory::getSQLiteConnection($path);
+            self::assertSame($first, $second);
+            $first->beginTransaction();
+
+            DBFactory::releaseSharedConnection($path, $dialect);
+            self::assertTrue($second->inTransaction());
+            DBFactory::releaseSharedConnection($path, $dialect, connection: $second);
+            self::assertFalse($second->inTransaction());
+        } finally {
+            DBFactory::disconnectConnection($path, $dialect);
+            unset($first, $second);
+            self::cleanupSqliteFiles($path);
+        }
+    }
+
+    public function testUnopenedRetainsStayWithTheirOriginalPhysicalTarget(): void
+    {
+        $name = 'sqlite_pending_' . bin2hex(random_bytes(6));
+        $firstPath = sys_get_temp_dir() . "/$name-first.sqlite";
+        $secondPath = sys_get_temp_dir() . "/$name-second.sqlite";
+        $dialect = SQLDialect::SQLITE;
+
+        try {
+            OrmRuntime::configure(['databases' => ['sqlite' => [$name => ['path' => $firstPath]]]]);
+            DBFactory::retainSharedConnection($name, $dialect);
+            DBFactory::retainSharedConnection($name, $dialect);
+            self::assertFileDoesNotExist($firstPath);
+
+            OrmRuntime::configure(['databases' => ['sqlite' => [$name => ['path' => $secondPath]]]]);
+            try {
+                DBFactory::retainSharedConnection($name, $dialect);
+                self::fail('Name-only retain must not attach to an earlier mapping');
+            } catch (LogicException) {
+                self::assertFileDoesNotExist($secondPath);
+            }
+            $replacement = DBFactory::getSQLiteConnection($name);
+            $replacement->beginTransaction();
+            try {
+                DBFactory::releaseSharedConnection($name, $dialect);
+                self::fail('A reservation and an open connection must not be resolved by name alone');
+            } catch (LogicException) {
+                self::assertTrue($replacement->inTransaction());
+            }
+
+            DBFactory::releaseSharedConnection($name, $dialect, connection: $replacement);
+            self::assertFalse($replacement->inTransaction());
+
+            // Release by name must not use the replacement's config.
+            DBFactory::releaseSharedConnection($name, $dialect);
+            $original = DBFactory::getSQLiteConnection($firstPath);
+            DBFactory::retainSharedConnection($firstPath, $dialect, connection: $original);
+            $original->beginTransaction();
+            DBFactory::releaseSharedConnection($firstPath, $dialect, connection: $original);
+            self::assertTrue($original->inTransaction());
+            DBFactory::releaseSharedConnection($firstPath, $dialect);
+            self::assertFalse($original->inTransaction());
+        } finally {
+            OrmRuntime::configure([]);
+            DBFactory::disconnectConnection($firstPath, $dialect);
+            DBFactory::disconnectConnection($secondPath, $dialect);
+            unset($original, $replacement);
+            self::cleanupSqliteFiles($firstPath);
+            self::cleanupSqliteFiles($secondPath);
+        }
+    }
+
+    public function testEarlySqlServerRetainsKeepCertificatePoliciesSeparate(): void
+    {
+        $name = 'mssql_early_' . bin2hex(random_bytes(6));
+        $dialect = SQLDialect::MSSQL;
+        OrmRuntime::configure(['databases' => ['mssql' => [$name => ['name' => 'audit_db']]]]);
+
+        try {
+            DBFactory::retainSharedConnection($name, $dialect, false);
+            DBFactory::retainSharedConnection($name, $dialect, true);
+            OrmRuntime::configure([]);
+
+            try {
+                DBFactory::releaseSharedConnection($name, $dialect);
+                self::fail('Name-only release must not choose between two certificate policies');
+            } catch (LogicException $failure) {
+                self::assertStringContainsString('Multiple pool targets', $failure->getMessage());
+            }
+
+            DBFactory::releaseSharedConnection($name, $dialect, false);
+            DBFactory::releaseSharedConnection($name, $dialect);
+        } finally {
+            OrmRuntime::configure([]);
+            DBFactory::disconnectConnection($name, $dialect, false);
+            DBFactory::disconnectConnection($name, $dialect, true);
+        }
+    }
+
     public function testRemappedSharedConnectionsRequireTheirHandleForUnambiguousCleanup(): void
     {
         $key = 'sqlite_remap_' . bin2hex(random_bytes(6));
