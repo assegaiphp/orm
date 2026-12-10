@@ -59,6 +59,10 @@ Then enable only the PDO driver you actually plan to use:
 AssegaiORM no longer forces all three database extensions at install time. If you choose a driver without enabling its
 matching PDO extension, the ORM will tell you exactly which extension is missing when you try to connect.
 
+The standalone `RedisDataSource` adapter requires your application to install `predis/predis:^3.7.1`
+with Composer. SQL connections do not need Predis. If Composer blocks Predis on a security advisory,
+keep the security check enabled and wait for an eligible release before using the Redis adapter.
+
 ## Guide map
 
 This package is designed to feel familiar to teams coming from TypeORM:

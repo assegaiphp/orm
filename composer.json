@@ -22,8 +22,10 @@
         "assegaiphp/common": "~0.11.1",
         "assegaiphp/util": "^0.10.0 || ~0.11.0",
         "psr/log": "^3.0",
-        "symfony/console": "^8.0",
-        "predis/predis": "^2.3"
+        "symfony/console": "^8.0"
+    },
+    "conflict": {
+        "predis/predis": "<3.7.1"
     },
     "suggest": {
         "assegaiphp/core": "Optional: enables framework-aware config and repository integration inside Assegai applications.",
@@ -31,7 +33,8 @@
         "ext-pdo_mysql": "Enable this if your app uses MySQL or MariaDB connections.",
         "ext-pdo_pgsql": "Enable this if your app uses PostgreSQL connections.",
         "ext-pdo_sqlsrv": "Enable this if your app uses Microsoft SQL Server connections.",
-        "ext-pdo_sqlite": "Enable this if your app uses SQLite connections."
+        "ext-pdo_sqlite": "Enable this if your app uses SQLite connections.",
+        "predis/predis": "Require ^3.7.1 in your application if it uses RedisDataSource."
     },
     "require-dev": {
         "codeception/codeception": "^5.0",
