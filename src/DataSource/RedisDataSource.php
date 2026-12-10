@@ -6,6 +6,7 @@ use Assegai\Orm\Enumerations\DataSourceType;
 use Assegai\Orm\Interfaces\DataSourceInterface;
 use Assegai\Orm\Support\OrmRuntime;
 use InvalidArgumentException;
+use LogicException;
 use Predis\Client;
 
 /**
@@ -31,6 +32,10 @@ class RedisDataSource implements DataSourceInterface
 
     if (!isset($databases[$this->type->value]) || !isset($databases[$this->type->value][$name])) {
       throw new InvalidArgumentException("Database $name not found.");
+    }
+
+    if (!class_exists(Client::class)) {
+      throw new LogicException('Redis data sources require predis/predis (^3.7.1) in your application.');
     }
 
     $config = $databases[$this->type->value][$name];
