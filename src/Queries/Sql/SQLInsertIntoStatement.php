@@ -69,7 +69,7 @@ class SQLInsertIntoStatement
     $hashableIndexes = [];
 
     foreach ($columns as $index => $column) {
-      if (in_array($column, $this->query->passwordHashFields(), true)) {
+      if (in_array($column, $this->query->getPasswordHashFields(), true)) {
         $hashableIndexes[] = $index;
       }
     }
@@ -128,7 +128,7 @@ class SQLInsertIntoStatement
     }
 
     if (in_array($index, $this->hashableIndexes, true)) {
-      $value = password_hash($value, $this->query->passwordHashAlgorithm());
+      $value = password_hash($value, $this->query->getPasswordHashAlgorithm());
     }
 
     if (is_string($value) && in_array($value, ['CURRENT_TIMESTAMP', 'NULL'], true)) {

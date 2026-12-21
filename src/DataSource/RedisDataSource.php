@@ -28,7 +28,7 @@ class RedisDataSource implements DataSourceInterface
     protected string $name,
   )
   {
-    $databases = OrmRuntime::databaseConfigs();
+    $databases = OrmRuntime::getDatabaseConfigs();
 
     if (!isset($databases[$this->type->value]) || !isset($databases[$this->type->value][$name])) {
       throw new InvalidArgumentException("Database $name not found.");

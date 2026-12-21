@@ -17,9 +17,9 @@ class MsSqlSelectDefinition extends SQLSelectDefinition
    */
   public function top(int $rowCount): self
   {
-    if (!preg_match('/^SELECT\s+TOP\s*\(/i', $this->query->queryString())) {
+    if (!preg_match('/^SELECT\s+TOP\s*\(/i', $this->query->getQueryString())) {
       $this->query->setQueryString(
-        str_replace('SELECT ', "SELECT TOP ($rowCount) ", $this->query->queryString())
+        str_replace('SELECT ', "SELECT TOP ($rowCount) ", $this->query->getQueryString())
       );
     }
 

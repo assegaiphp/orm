@@ -64,7 +64,7 @@ class ColumnInspector
    */
   public function getMetaDataFromReflection(ReflectionProperty $propertyReflection): ?Column
   {
-    if (!$this->propertyHasColumnAttribute($propertyReflection))
+    if (!$this->hasColumnAttribute($propertyReflection))
     {
       throw new ORMException("Invalid property. $propertyReflection->name does not have a Column attribute");
     }
@@ -73,11 +73,17 @@ class ColumnInspector
     return $attributes[0]->newInstance();
   }
 
+  public function hasColumnAttribute(ReflectionProperty $property): bool
+  {
+    return $this->propertyHasColumnAttribute($property);
+  }
+
   /**
    * Check whether a property has a Column attribute.
    *
    * @param ReflectionProperty $property The property to check.
    * @return bool True if the property has a Column attribute, false otherwise.
+   * @deprecated Since 0.11.x; use hasColumnAttribute(). Scheduled for removal in 0.13.0.
    */
   public function propertyHasColumnAttribute(ReflectionProperty $property): bool
   {

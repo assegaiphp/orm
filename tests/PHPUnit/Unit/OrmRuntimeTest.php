@@ -36,8 +36,28 @@ final class OrmRuntimeTest extends TestCase
                     ],
                 ],
             ],
-            OrmRuntime::databaseConfigs(),
+            OrmRuntime::getDatabaseConfigs(),
         );
+    }
+
+    public function testDeprecatedRuntimeNamesRetainTheirBehavior(): void
+    {
+        OrmRuntime::configure(['databases' => ['mysql' => ['app' => ['database' => 'physical']]]]);
+        OrmRuntime::setModuleConfig(['data_source' => 'app']);
+        $args = [DataSourceType::MARIADB, 'app'];
+
+        self::assertSame(OrmRuntime::getConfig('databases'), OrmRuntime::config(key: 'databases'));
+        self::assertSame(OrmRuntime::getDatabaseConfigs(), OrmRuntime::databaseConfigs());
+        self::assertSame(OrmRuntime::getDatabaseConfig(...$args), OrmRuntime::databaseConfig(...$args));
+        self::assertSame(OrmRuntime::resolveDatabaseConfigType(...$args), OrmRuntime::databaseConfigType(...$args));
+        self::assertSame('physical', OrmRuntime::databaseName(...$args));
+        self::assertSame(OrmRuntime::resolveDatabaseName(...$args), OrmRuntime::databaseName(...$args));
+        self::assertSame('app', OrmRuntime::moduleConfig('data_source'));
+        self::assertSame(OrmRuntime::getDefaultLimit(), OrmRuntime::defaultLimit());
+        self::assertSame(OrmRuntime::getDefaultSkip(), OrmRuntime::defaultSkip());
+        self::assertSame(OrmRuntime::getMaxLimit(), OrmRuntime::maxLimit());
+        self::assertSame(OrmRuntime::getDefaultPasswordHashAlgorithm(), OrmRuntime::defaultPasswordHashAlgorithm());
+        self::assertSame(OrmRuntime::getEnvironment(), OrmRuntime::environment());
     }
 
     public function testResolvesDatabaseTypeFromConfiguredDatabaseName(): void
@@ -62,8 +82,8 @@ final class OrmRuntimeTest extends TestCase
             'converters' => ['App\\Orm\\MoneyConverter'],
         ]);
 
-        self::assertSame('primary', OrmRuntime::moduleConfig('data_source'));
-        self::assertSame(['App\\Orm\\MoneyConverter'], OrmRuntime::moduleConfig('converters'));
+        self::assertSame('primary', OrmRuntime::getModuleConfig('data_source'));
+        self::assertSame(['App\\Orm\\MoneyConverter'], OrmRuntime::getModuleConfig('converters'));
     }
 
     public function testJoinPathBuildsPortablePaths(): void
@@ -81,7 +101,7 @@ final class OrmRuntimeTest extends TestCase
 
         try {
             self::assertTrue(OrmRuntime::isProduction());
-            self::assertSame('PRODUCTION', OrmRuntime::environment());
+            self::assertSame('PRODUCTION', OrmRuntime::getEnvironment());
         } finally {
             if ($hadEnv) {
                 $_ENV['ENV'] = $previousEnv;

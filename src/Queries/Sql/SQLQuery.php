@@ -70,7 +70,7 @@ class SQLQuery
     {
         $this->dialect = $dialect ?? SqlDialectHelper::fromPdo($db);
         if (empty($this->passwordHashAlgorithm)) {
-            $this->passwordHashAlgorithm = OrmRuntime::defaultPasswordHashAlgorithm();
+            $this->passwordHashAlgorithm = OrmRuntime::getDefaultPasswordHashAlgorithm();
 
             if (empty($this->passwordHashAlgorithm)) {
                 $this->passwordHashAlgorithm = PASSWORD_DEFAULT;
@@ -177,10 +177,16 @@ class SQLQuery
         return $this->db;
     }
 
+    public function getPasswordHashFields(): array
+    {
+        return $this->passwordHashFields();
+    }
+
     /**
      * Returns the list of fields to hash.
      *
      * @return array|string[] The list of fields to hash.
+     * @deprecated Since 0.11.x; use getPasswordHashFields(). Scheduled for removal in 0.13.0.
      */
     public function passwordHashFields(): array
     {
@@ -197,10 +203,16 @@ class SQLQuery
         $this->passwordHashFields = array_values(array_unique($passwordHashFields));
     }
 
+    public function getPasswordHashAlgorithm(): string
+    {
+        return $this->passwordHashAlgorithm();
+    }
+
     /**
      * Returns the algorithm to use for hashing.
      *
      * @return string The algorithm to use for hashing.
+     * @deprecated Since 0.11.x; use getPasswordHashAlgorithm(). Scheduled for removal in 0.13.0.
      */
     public function passwordHashAlgorithm(): string
     {
@@ -217,10 +229,16 @@ class SQLQuery
         return $this->queryString;
     }
 
+    public function getQueryString(): string
+    {
+        return $this->queryString();
+    }
+
     /**
      * Returns the raw Sql query as a string.
      *
      * @return string Returns the raw Sql query as a string.
+     * @deprecated Since 0.11.x; use getQueryString(). Scheduled for removal in 0.13.0.
      */
     public function queryString(): string
     {
@@ -736,14 +754,14 @@ class SQLQuery
                     call_user_func_array([$statement, 'setFetchMode'], $this->fetchClassParams);
                 }
 
-                $data = match ($this->type()) {
+                $data = match ($this->getQueryType()) {
                     SQLQueryType::SELECT => $statement->fetchAll(mode: $this->fetchMode),
                     default => $this->queryReturnsRows()
                         ? $statement->fetchAll(mode: PDO::FETCH_ASSOC)
                         : []
                 };
 
-                if ($this->type() === SQLQueryType::INSERT) {
+                if ($this->getQueryType() === SQLQueryType::INSERT) {
                     $this->lastInsertId = $this->resolveLastInsertId($data);
                 }
 
@@ -772,36 +790,60 @@ class SQLQuery
         }
     }
 
+    public function getQueryType(): string
+    {
+        return $this->type();
+    }
+
     /**
      * Returns the type of the query.
      *
      * @return string Returns the type of the query.
+     * @deprecated Since 0.11.x; use getQueryType(). Scheduled for removal in 0.13.0.
      */
     public function type(): string
     {
         return $this->type;
     }
 
+    public function getLastInsertId(): ?int
+    {
+        return $this->lastInsertId();
+    }
+
     /**
      * Returns the ID of the last inserted row or sequence value.
      *
      * @return int|null The ID of the last inserted row or sequence value.
+     * @deprecated Since 0.11.x; use getLastInsertId(). Scheduled for removal in 0.13.0.
      */
     public function lastInsertId(): ?int
     {
         return $this->lastInsertId;
     }
 
+    public function getRowCount(): ?int
+    {
+        return $this->rowCount();
+    }
+
     /**
      * @return int|null
+     * @deprecated Since 0.11.x; use getRowCount(). Scheduled for removal in 0.13.0.
      */
     public function rowCount(): ?int
     {
         return $this->rowCount;
     }
 
+    public function getColumnCount(): ?int
+    {
+        return $this->columnCount();
+    }
+
     /**
      * @return int|null
+     * @deprecated Since 0.11.x; use getColumnCount(). Scheduled for removal in 0.13.0.
      */
     public function columnCount(): ?int
     {

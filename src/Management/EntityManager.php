@@ -146,7 +146,7 @@ class EntityManager implements IEntityStoreOwner
     {
         $this->logger = new Logger(new ConsoleOutput());
         $this->query = $query ?? SQLQuery::forConnection(db: $connection->getClient(), dialect: $connection->getDialect());
-        $this->configuredPasswordHashFields = $this->query->passwordHashFields();
+        $this->configuredPasswordHashFields = $this->query->getPasswordHashFields();
 
         // TODO: *BREAKING_CHANGE* Remove this binding as it breaks the inversion of control principal
         if (!$this->entityInspector) {
@@ -160,7 +160,7 @@ class EntityManager implements IEntityStoreOwner
         }
 
         $this->defaultConverters[] = new BasicTypeConverter();
-        if ($customConverters = OrmRuntime::moduleConfig('converters', [])) {
+        if ($customConverters = OrmRuntime::getModuleConfig('converters', [])) {
             foreach ($customConverters as $converterClassName) {
                 $converterReflection = new ReflectionClass($converterClassName);
                 $customConvertor = $converterReflection->newInstance();
@@ -219,9 +219,17 @@ class EntityManager implements IEntityStoreOwner
      * @return bool
      * @throws ReflectionException
      */
+    public static function isNotEntity(string|object $objectOrClass): bool
+    {
+        return !self::isEntity(objectOrClass: $objectOrClass);
+    }
+
+    /**
+     * @deprecated Since 0.11.x; use isNotEntity(). Scheduled for removal in 0.13.0.
+     */
     public static function objectOrClassIsNotEntity(string|object $objectOrClass): bool
     {
-        return !self::objectOrClassIsEntity(objectOrClass: $objectOrClass);
+        return self::isNotEntity($objectOrClass);
     }
 
     /**
@@ -231,7 +239,7 @@ class EntityManager implements IEntityStoreOwner
      * @return bool Returns `true` if the given class name is an Entity instance.
      * @throws ReflectionException
      */
-    public static function objectOrClassIsEntity(string|object $objectOrClass): bool
+    public static function isEntity(string|object $objectOrClass): bool
     {
         $reflectionClass = new ReflectionClass($objectOrClass);
         $entityAttributes = $reflectionClass->getAttributes(Entity::class);
@@ -249,6 +257,14 @@ class EntityManager implements IEntityStoreOwner
         }
 
         return false;
+    }
+
+    /**
+     * @deprecated Since 0.11.x; use isEntity(). Scheduled for removal in 0.13.0.
+     */
+    public static function objectOrClassIsEntity(string|object $objectOrClass): bool
+    {
+        return self::isEntity($objectOrClass);
     }
 
     /**
@@ -332,7 +348,7 @@ class EntityManager implements IEntityStoreOwner
                 return $saveResult;
             }
 
-            return $this->findBy($targetOrEntity::class, new FindWhereOptions(conditions: [$primaryKeyField => $this->query->lastInsertId()]));
+            return $this->findBy($targetOrEntity::class, new FindWhereOptions(conditions: [$primaryKeyField => $this->query->getLastInsertId()]));
         }
 
         foreach ($targetOrEntity as $entity) {
@@ -369,7 +385,7 @@ class EntityManager implements IEntityStoreOwner
 
         # Check if the entity matches the given entity class
         if (!$this->hasValidEntityWriteStructure(entity: $entity, entityClass: $entityClass)) {
-            return new InsertResult(identifiers: is_array($entity) ? (object)$entity : $entity, raw: $this->query->queryString(), generatedMaps: null, errors: [new ORMException("Entity does not match the given entity class.")]);
+            return new InsertResult(identifiers: is_array($entity) ? (object)$entity : $entity, raw: $this->query->getQueryString(), generatedMaps: null, errors: [new ORMException("Entity does not match the given entity class.")]);
         }
 
         $insertWrite = $this->prepareInsertWrite(entityClass: $entityClass, entity: $entity, options: $options);
@@ -394,7 +410,7 @@ class EntityManager implements IEntityStoreOwner
 
         $result = $this->query->execute();
         $raw = $result->getRaw();
-        $affected = $this->query->rowCount() ?? 0;
+        $affected = $this->query->getRowCount() ?? 0;
 
         if ($result->isError()) {
             if (!headers_sent()) {
@@ -409,7 +425,7 @@ class EntityManager implements IEntityStoreOwner
         if ($this->query->getDialect() === SQLDialect::POSTGRESQL) {
             $generatedMaps = $this->hydrateGeneratedMaps($entityClass, $result->getData()) ?? $instance;
             $generatedMaps = $this->sanitizeGeneratedMaps($generatedMaps, $instance);
-            $identifierValue = $generatedMaps?->{$primaryKeyField} ?? $instance->{$primaryKeyField} ?? $this->lastInsertId();
+            $identifierValue = $generatedMaps?->{$primaryKeyField} ?? $instance->{$primaryKeyField} ?? $this->getLastInsertId();
 
             if ($identifierValue !== null && $identifierValue !== '') {
                 $instance->{$primaryKeyField} = $identifierValue;
@@ -427,7 +443,7 @@ class EntityManager implements IEntityStoreOwner
         # Find the record by the resolved primary key and hydrate the entity
         $identifierCandidates = [];
         $explicitIdentifierValue = $instance->{$primaryKeyField} ?? null;
-        $lastInsertId = $this->lastInsertId();
+        $lastInsertId = $this->getLastInsertId();
 
         if ($explicitIdentifierValue !== null && $explicitIdentifierValue !== '') {
             $identifierCandidates[] = $explicitIdentifierValue;
@@ -502,7 +518,7 @@ class EntityManager implements IEntityStoreOwner
         if (empty($entities)) {
             return new InsertResult(
                 identifiers: (object)['results' => []],
-                raw: $this->query->queryString(),
+                raw: $this->query->getQueryString(),
                 generatedMaps: (object)['results' => []],
             );
         }
@@ -573,7 +589,7 @@ class EntityManager implements IEntityStoreOwner
 
         $result = $this->query->execute();
         $raw = $result->getRaw();
-        $affected = $this->query->rowCount() ?? 0;
+        $affected = $this->query->getRowCount() ?? 0;
         if ($bulkInsertUsesReturning && $affected === 0) {
             $affected = count($result->getData());
         }
@@ -729,7 +745,7 @@ class EntityManager implements IEntityStoreOwner
             return [];
         }
 
-        $lastInsertId = $this->lastInsertId();
+        $lastInsertId = $this->getLastInsertId();
 
         if (!$lastInsertId) {
             return [];
@@ -789,7 +805,7 @@ class EntityManager implements IEntityStoreOwner
     {
         return new InsertResult(
             identifiers: (object)['results' => []],
-            raw: $this->query->queryString(),
+            raw: $this->query->getQueryString(),
             generatedMaps: null,
             errors: [new ORMException("Entity does not match the given entity class.")],
         );
@@ -1478,7 +1494,7 @@ class EntityManager implements IEntityStoreOwner
     {
         $passwordColumns = array_fill_keys(array_map(
             [$this, 'normalizeColumnNameForComparison'],
-            $this->query->passwordHashFields(),
+            $this->query->getPasswordHashFields(),
         ), true);
         $valueList = array_values($values);
 
@@ -1493,20 +1509,26 @@ class EntityManager implements IEntityStoreOwner
                 continue;
             }
 
-            $valueList[$index] = password_hash((string)$value, $this->query->passwordHashAlgorithm());
+            $valueList[$index] = password_hash((string)$value, $this->query->getPasswordHashAlgorithm());
         }
 
         return $valueList;
+    }
+
+    public function getLastInsertId(): ?int
+    {
+        return $this->lastInsertId();
     }
 
     /**
      * Returns the id of the last inserted entity.
      *
      * @return int|null Returns the id of the last inserted entity.
+     * @deprecated Since 0.11.x; use getLastInsertId(). Scheduled for removal in 0.13.0.
      */
     public function lastInsertId(): ?int
     {
-        return $this->query->lastInsertId();
+        return $this->query->getLastInsertId();
     }
 
     /**
@@ -1607,7 +1629,7 @@ class EntityManager implements IEntityStoreOwner
         $result = $statement->execute();
 
         if ($result->isError()) {
-            return new FindResult(raw: $result->getRaw(), data: $result->value(), errors: [$this->newGeneralSqlQueryException($query, $result), ...$this->publicResultErrors($result)], affected: $result->getTotalAffectedRows());
+            return new FindResult(raw: $result->getRaw(), data: $result->getValue(), errors: [$this->newGeneralSqlQueryException($query, $result), ...$this->publicResultErrors($result)], affected: $result->getTotalAffectedRows());
         }
 
         $loadedRelations = $this->loadRequestedRelations($entityClass, $result->getData(), $findOptions, $availableRelations);
@@ -1707,11 +1729,11 @@ class EntityManager implements IEntityStoreOwner
      */
     private function resolvePagination(?int $limit = null, ?int $skip = null): array
     {
-        $limit = $limit ?? OrmRuntime::defaultLimit();
-        $skip = $skip ?? OrmRuntime::defaultSkip();
+        $limit = $limit ?? OrmRuntime::getDefaultLimit();
+        $skip = $skip ?? OrmRuntime::getDefaultSkip();
 
         return [
-            max(0, min($limit, OrmRuntime::maxLimit())),
+            max(0, min($limit, OrmRuntime::getMaxLimit())),
             max(0, $skip),
         ];
     }
@@ -2821,7 +2843,7 @@ class EntityManager implements IEntityStoreOwner
             throw $this->newGeneralSqlQueryException($this->query, $result);
         }
 
-        $row = $result->value()[0] ?? null;
+        $row = $result->getValue()[0] ?? null;
 
         return (int)(is_array($row) ? ($row['total'] ?? 0) : ($row?->total ?? 0));
     }
@@ -2928,7 +2950,7 @@ class EntityManager implements IEntityStoreOwner
                 $generatedMaps = $result->generatedMaps;
             }
 
-            return new UpdateResult(raw: $this->query->queryString(), affected: $this->query->rowCount(), identifiers: (object)$partialEntity, generatedMaps: $generatedMaps);
+            return new UpdateResult(raw: $this->query->getQueryString(), affected: $this->query->getRowCount(), identifiers: (object)$partialEntity, generatedMaps: $generatedMaps);
         }
 
         $entityInstance = $this->createEntityInstance(
@@ -3021,7 +3043,7 @@ class EntityManager implements IEntityStoreOwner
 
         $result = $this->query->execute();
         $raw = $result->getRaw();
-        $affected = $this->query->rowCount() ?? 0;
+        $affected = $this->query->getRowCount() ?? 0;
 
         if ($result->isError()) {
             throw $this->newGeneralSqlQueryException($this->query, $result);
@@ -3708,7 +3730,7 @@ class EntityManager implements IEntityStoreOwner
             $generatedMaps = new stdClass();
             $generatedMaps->results = $results;
 
-            return new UpdateResult(raw: $this->query->queryString(), affected: $this->query->rowCount(), identifiers: (object)$entityOrEntities, generatedMaps: $generatedMaps, errors: $errors);
+            return new UpdateResult(raw: $this->query->getQueryString(), affected: $this->query->getRowCount(), identifiers: (object)$entityOrEntities, generatedMaps: $generatedMaps, errors: $errors);
         }
 
         $this->validateEntityName(entityClass: $entityClass);
@@ -3716,7 +3738,7 @@ class EntityManager implements IEntityStoreOwner
         if (!$this->hasValidEntityWriteStructure(entity: $entityOrEntities, entityClass: $entityClass)) {
             return new InsertResult(
                 identifiers: is_array($entityOrEntities) ? (object)$entityOrEntities : $entityOrEntities,
-                raw: $this->query->queryString(),
+                raw: $this->query->getQueryString(),
                 generatedMaps: null,
                 errors: [new ORMException("Entity does not match the given entity class.")],
             );
@@ -3784,7 +3806,7 @@ class EntityManager implements IEntityStoreOwner
 
         $result = $this->query->execute();
         $raw = $result->getRaw();
-        $affected = $this->query->rowCount() ?? 0;
+        $affected = $this->query->getRowCount() ?? 0;
         $errors = [];
 
         if ($result->isError()) {
@@ -3794,13 +3816,13 @@ class EntityManager implements IEntityStoreOwner
         }
 
         if ($result->isOk()) {
-            $lastInsertId = $this->lastInsertId();
+            $lastInsertId = $this->getLastInsertId();
             if (empty($originalId) && $lastInsertId) {
                 $entity->{$primaryKeyField} = $lastInsertId;
             }
         }
 
-        $identifier = $entity->{$primaryKeyField} ?? $originalId ?? $this->lastInsertId();
+        $identifier = $entity->{$primaryKeyField} ?? $originalId ?? $this->getLastInsertId();
 
         return new InsertResult(
             identifiers: (object)[$primaryKeyField => $identifier],
@@ -3899,7 +3921,7 @@ class EntityManager implements IEntityStoreOwner
 
         $result = $this->query->execute();
         $raw = $result->getRaw();
-        $affected = $this->query->rowCount() ?? 0;
+        $affected = $this->query->getRowCount() ?? 0;
         $errors = [];
 
         if ($result->isError()) {
@@ -3910,7 +3932,7 @@ class EntityManager implements IEntityStoreOwner
 
         $identifierValue = $this->extractReturningIdentifier($result->getData(), $primaryKeyField, $primaryColumn)
             ?? $originalId
-            ?? $this->lastInsertId();
+            ?? $this->getLastInsertId();
         $generatedMaps = $entity;
 
         if ($result->isOk()) {
@@ -4013,7 +4035,7 @@ class EntityManager implements IEntityStoreOwner
 
         $result = $this->query->execute();
         $raw = $result->getRaw();
-        $affected = $this->query->rowCount() ?? 0;
+        $affected = $this->query->getRowCount() ?? 0;
 
         $errors = [];
         if ($result->isError()) {
@@ -4026,7 +4048,7 @@ class EntityManager implements IEntityStoreOwner
         $generatedMaps = $entityOrEntities;
 
         if ($result->isOk()) {
-            $identifierValue = $identifierValue ?: $this->lastInsertId();
+            $identifierValue = $identifierValue ?: $this->getLastInsertId();
             $lookupConditions = $this->buildUpsertLookupConditions($entityOrEntities, $options, $primaryKeyField);
 
             if (!empty($identifierValue)) {
@@ -4161,11 +4183,11 @@ class EntityManager implements IEntityStoreOwner
             }
 
             $generatedMaps = new stdClass();
-            foreach ($result->value() as $key => $value) {
+            foreach ($result->getValue() as $key => $value) {
                 $generatedMaps->$key = $value;
             }
 
-            return new UpdateResult(raw: $this->query->queryString(), affected: $this->query->rowCount(), identifiers: (object)$entityOrEntities, generatedMaps: $generatedMaps);
+            return new UpdateResult(raw: $this->query->getQueryString(), affected: $this->query->getRowCount(), identifiers: (object)$entityOrEntities, generatedMaps: $generatedMaps);
         }
 
         $identifiers = new stdClass();
@@ -4179,7 +4201,7 @@ class EntityManager implements IEntityStoreOwner
             $generatedMaps->$key = $result->generatedMaps;
         }
 
-        return new UpdateResult(raw: $result, affected: $this->query->rowCount(), identifiers: $identifiers, generatedMaps: $generatedMaps);
+        return new UpdateResult(raw: $result, affected: $this->query->getRowCount(), identifiers: $identifiers, generatedMaps: $generatedMaps);
     }
 
     /**
@@ -4241,7 +4263,7 @@ class EntityManager implements IEntityStoreOwner
             throw $this->newGeneralSqlQueryException($this->query, $deletionResult);
         }
 
-        return new DeleteResult(raw: $deletionResult->value(), affected: $this->query->rowCount(), errors: $this->publicResultErrors($deletionResult));
+        return new DeleteResult(raw: $deletionResult->getValue(), affected: $this->query->getRowCount(), errors: $this->publicResultErrors($deletionResult));
     }
 
     /**
@@ -4279,11 +4301,11 @@ class EntityManager implements IEntityStoreOwner
 
         $generatedMaps = new stdClass();
 
-        foreach ($restoreResult->value() as $key => $value) {
+        foreach ($restoreResult->getValue() as $key => $value) {
             $generatedMaps->$key = $value;
         }
 
-        return new UpdateResult(raw: $restoreResult->value(), affected: $this->query->rowCount(), identifiers: $entity, generatedMaps: $generatedMaps, errors: $this->publicResultErrors($restoreResult));
+        return new UpdateResult(raw: $restoreResult->getValue(), affected: $this->query->getRowCount(), identifiers: $entity, generatedMaps: $generatedMaps, errors: $this->publicResultErrors($restoreResult));
     }
 
     /**

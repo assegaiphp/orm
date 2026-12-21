@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Deprecated
+
+Use the new method names below. The old names remain callable through 0.12.x and are scheduled for removal in 0.13.0.
+
+| Class | Replace | With |
+| --- | --- | --- |
+| `OrmRuntime` | `config()`, `moduleConfig()`, `environment()` | `getConfig()`, `getModuleConfig()`, `getEnvironment()` |
+| `OrmRuntime` | `databaseConfigs()`, `databaseConfig()`, `databaseConfigType()`, `databaseName()` | `getDatabaseConfigs()`, `getDatabaseConfig()`, `resolveDatabaseConfigType()`, `resolveDatabaseName()` |
+| `OrmRuntime` | `defaultLimit()`, `defaultSkip()`, `maxLimit()`, `defaultPasswordHashAlgorithm()` | `getDefaultLimit()`, `getDefaultSkip()`, `getMaxLimit()`, `getDefaultPasswordHashAlgorithm()` |
+| `Entity` | `dataSourceName()` | `getDataSourceName()` |
+| `Entity`, `SqlEntityOptions` | `engineForDialect()`, `schemaForDialect()`, `withoutRowIdForDialect()` | `getEngineForDialect()`, `getSchemaForDialect()`, `getWithoutRowIdForDialect()` |
+| `EntityManager` | `objectOrClassIsEntity()`, `objectOrClassIsNotEntity()` | `isEntity()`, `isNotEntity()` |
+| `EntityManager`, `SQLQuery` | `lastInsertId()` | `getLastInsertId()` |
+| `SQLQuery`, `SQLColumnDefinition`, `SQLRenameTableStatement` | `queryString()` | `getQueryString()` |
+| `SQLQuery` | `type()`, `rowCount()`, `columnCount()` | `getQueryType()`, `getRowCount()`, `getColumnCount()` |
+| `SQLQuery` | `passwordHashFields()`, `passwordHashAlgorithm()` | `getPasswordHashFields()`, `getPasswordHashAlgorithm()` |
+| `SQLQueryResult` | `value()` | `getValue()` |
+| `ColumnType` | `defaultValue()` | `getDefaultValue()` |
+| `ColumnInspector` | `propertyHasColumnAttribute()` | `hasColumnAttribute()` |
+| `OrmUtils` | `propertyPathsToTruthyObject()` | `convertPropertyPathsToObject()` |
+
 ## [0.8.0] - 2026-04-03
 
 ### Breaking Changes

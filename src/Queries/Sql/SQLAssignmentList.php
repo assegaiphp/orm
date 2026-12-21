@@ -35,9 +35,9 @@ class SQLAssignmentList
         $queryString .= $identifier . "={$value}{$separator}";
         continue;
       }
-      if (in_array($key, $this->query->passwordHashFields(), true))
+      if (in_array($key, $this->query->getPasswordHashFields(), true))
       {
-        $value = password_hash($value, $this->query->passwordHashAlgorithm());
+        $value = password_hash($value, $this->query->getPasswordHashAlgorithm());
       }
       if (is_string($value) && $value === 'CURRENT_TIMESTAMP') {
         $queryString .= $identifier . "={$value}{$separator}";

@@ -501,14 +501,14 @@ class Schema implements ISchema
         '%s ENGINE=%s DEFAULT CHARSET=%s COLLATE=%s',
         $query,
         ($options->engine?->value
-          ?? $sqlEntityOptions?->engineForDialect($options->dialect)
-          ?? $entityAttribute->engineForDialect($options->dialect)
+          ?? $sqlEntityOptions?->getEngineForDialect($options->dialect)
+          ?? $entityAttribute->getEngineForDialect($options->dialect)
           ?? 'InnoDB'),
         ($options->characterSet ?? SQLCharacterSet::UTF8MB4)->value,
         ($options->characterSet ?? SQLCharacterSet::UTF8MB4)->getDefaultCollation(),
       ),
-      SQLDialect::SQLITE => ($sqlEntityOptions?->withoutRowIdForDialect($options->dialect)
-          ?? $entityAttribute->withoutRowIdForDialect($options->dialect))
+      SQLDialect::SQLITE => ($sqlEntityOptions?->getWithoutRowIdForDialect($options->dialect)
+          ?? $entityAttribute->getWithoutRowIdForDialect($options->dialect))
         ? $query . ' WITHOUT ROWID'
         : $query,
       default => $query,
@@ -546,7 +546,7 @@ class Schema implements ISchema
 
     foreach ($propertyReflections as $propertyReflection)
     {
-      if ($columnInspector->propertyHasColumnAttribute($propertyReflection))
+      if ($columnInspector->hasColumnAttribute($propertyReflection))
       {
         $columnAttribute = $columnInspector->getMetaDataFromReflection($propertyReflection);
         $columnName = $columnAttribute->name ?: strtosnake($propertyReflection->getName());
@@ -1147,7 +1147,7 @@ SQL
 
     foreach ($entityReflection->getProperties(ReflectionProperty::IS_PUBLIC) as $propertyReflection)
     {
-      if (!$columnInspector->propertyHasColumnAttribute($propertyReflection))
+      if (!$columnInspector->hasColumnAttribute($propertyReflection))
       {
         continue;
       }
@@ -1322,8 +1322,8 @@ SQL;
     if (!property_exists($entityInstance, '__tableName')) {
       $entityMetadata = $entityInspector->getMetaData($entityInstance);
       $sqlEntityOptions = $entityInspector->getSqlOptions($entityInstance);
-      $schema = $sqlEntityOptions?->schemaForDialect($dialect)
-        ?? $entityMetadata->schemaForDialect($dialect);
+      $schema = $sqlEntityOptions?->getSchemaForDialect($dialect)
+        ?? $entityMetadata->getSchemaForDialect($dialect);
     }
 
     return match ($dialect) {
@@ -1337,8 +1337,8 @@ SQL;
   private static function getQualifiedTableName(string $tableName, SchemaOptions $options): string
   {
     $database = match ($options->dialect) {
-      SQLDialect::MYSQL => OrmRuntime::databaseName(DataSourceType::MYSQL, $options->dbName),
-      SQLDialect::MARIADB => OrmRuntime::databaseName(DataSourceType::MARIADB, $options->dbName),
+      SQLDialect::MYSQL => OrmRuntime::resolveDatabaseName(DataSourceType::MYSQL, $options->dbName),
+      SQLDialect::MARIADB => OrmRuntime::resolveDatabaseName(DataSourceType::MARIADB, $options->dbName),
       default => $options->dbName,
     };
 
@@ -1364,7 +1364,7 @@ SQL;
     $entityInspector = EntityInspector::getInstance();
     $entityMetadata = $entityInspector->getMetaData($entityInstance);
     $sqlEntityOptions = $entityInspector->getSqlOptions($entityInstance);
-    $dbName = $options->dbName ?: ($entityMetadata->dataSourceName() ?? '');
+    $dbName = $options->dbName ?: ($entityMetadata->getDataSourceName() ?? '');
     $dialect = $options->dialect;
 
     if (
@@ -1376,8 +1376,8 @@ SQL;
     }
 
     $schema = $options->schema
-      ?: $sqlEntityOptions?->schemaForDialect($dialect)
-      ?: $entityMetadata->schemaForDialect($dialect);
+      ?: $sqlEntityOptions?->getSchemaForDialect($dialect)
+      ?: $entityMetadata->getSchemaForDialect($dialect);
 
     return new SchemaOptions(
       dbName: $dbName,

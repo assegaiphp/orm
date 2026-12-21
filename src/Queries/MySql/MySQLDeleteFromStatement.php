@@ -56,7 +56,7 @@ class MySQLDeleteFromStatement extends SQLDeleteFromStatement
    */
   protected function applyModifier(string $modifier): void
   {
-    $queryString = $this->query->queryString();
+    $queryString = $this->query->getQueryString();
 
     if (str_contains($queryString, ' ' . $modifier . ' ')) {
       return;

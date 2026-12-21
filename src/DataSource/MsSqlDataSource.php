@@ -25,7 +25,7 @@ class MsSqlDataSource implements DataSourceInterface
    */
   public function __construct(protected string $name)
   {
-    $databases = OrmRuntime::databaseConfigs();
+    $databases = OrmRuntime::getDatabaseConfigs();
 
     if (!isset($databases[$this->type->value]) || !isset($databases[$this->type->value][$name])) {
       throw new InvalidArgumentException("Database $name not found.");
@@ -33,7 +33,7 @@ class MsSqlDataSource implements DataSourceInterface
 
     $options = DataSourceOptions::fromArray([
       ...$databases[$this->type->value][$name],
-      'database' => OrmRuntime::databaseName($this->type, $name),
+      'database' => OrmRuntime::resolveDatabaseName($this->type, $name),
       'type' => $this->type,
     ]);
     $user = $options->username ?? 'sa';

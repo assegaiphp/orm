@@ -17,6 +17,14 @@ class SqlEntityOptions
   ) {
   }
 
+  public function getEngineForDialect(SQLDialect|DataSourceType|null $dialect): ?string
+  {
+    return $this->engineForDialect($dialect);
+  }
+
+  /**
+   * @deprecated Since 0.11.x; use getEngineForDialect(). Scheduled for removal in 0.13.0.
+   */
   public function engineForDialect(SQLDialect|DataSourceType|null $dialect): ?string
   {
     $dialect = $this->normalizeDialect($dialect);
@@ -28,6 +36,14 @@ class SqlEntityOptions
     return $this->engine;
   }
 
+  public function getSchemaForDialect(SQLDialect|DataSourceType|null $dialect): ?string
+  {
+    return $this->schemaForDialect($dialect);
+  }
+
+  /**
+   * @deprecated Since 0.11.x; use getSchemaForDialect(). Scheduled for removal in 0.13.0.
+   */
   public function schemaForDialect(SQLDialect|DataSourceType|null $dialect): ?string
   {
     $dialect = $this->normalizeDialect($dialect);
@@ -39,6 +55,14 @@ class SqlEntityOptions
     return $this->schema;
   }
 
+  public function getWithoutRowIdForDialect(SQLDialect|DataSourceType|null $dialect): ?bool
+  {
+    return $this->withoutRowIdForDialect($dialect);
+  }
+
+  /**
+   * @deprecated Since 0.11.x; use getWithoutRowIdForDialect(). Scheduled for removal in 0.13.0.
+   */
   public function withoutRowIdForDialect(SQLDialect|DataSourceType|null $dialect): ?bool
   {
     $dialect = $this->normalizeDialect($dialect);

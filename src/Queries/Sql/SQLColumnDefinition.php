@@ -152,6 +152,14 @@ class SQLColumnDefinition implements Stringable
   /**
    * @return string
    */
+  public function getQueryString(): string
+  {
+    return $this->queryString();
+  }
+
+  /**
+   * @deprecated Since 0.11.x; use getQueryString(). Scheduled for removal in 0.13.0.
+   */
   public function queryString(): string
   {
     return $this->queryString;
@@ -162,7 +170,7 @@ class SQLColumnDefinition implements Stringable
    */
   public function __toString(): string
   {
-    return $this->queryString();
+    return $this->getQueryString();
   }
 
   public function getTypeExpression(): string

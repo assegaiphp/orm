@@ -24,7 +24,7 @@ abstract class AbstractQueryBuilder
    */
   public function getQuery(): string
   {
-    return $this->query->queryString();
+    return $this->query->getQueryString();
   }
 
   /**

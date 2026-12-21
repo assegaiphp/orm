@@ -53,6 +53,6 @@ class MsSqlLimitClause extends SQLLimitClause
    */
   protected function queryAlreadyOrdersResults(): bool
   {
-    return preg_match('/\bORDER\s+BY\b/i', $this->query->queryString()) === 1;
+    return preg_match('/\bORDER\s+BY\b/i', $this->query->getQueryString()) === 1;
   }
 }

@@ -69,7 +69,7 @@ class SQLInsertIntoMultipleStatement
    */
   protected function resolveHashableIndexes(array $columns): array
   {
-    return array_keys(array_intersect($columns, $this->query->passwordHashFields()));
+    return array_keys(array_intersect($columns, $this->query->getPasswordHashFields()));
   }
 
   /**
@@ -139,7 +139,7 @@ class SQLInsertIntoMultipleStatement
     }
 
     if (in_array($index, $this->hashableIndexes, true)) {
-      $value = password_hash($value, $this->query->passwordHashAlgorithm());
+      $value = password_hash($value, $this->query->getPasswordHashAlgorithm());
     }
 
     if (is_string($value) && in_array($value, ['CURRENT_TIMESTAMP', 'NULL'], true)) {

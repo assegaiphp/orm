@@ -152,7 +152,7 @@ enum ColumnType: string
     };
   }
 
-  public function defaultValue(): mixed
+  public function getDefaultValue(): mixed
   {
     return match (true) {
       $this->isNumeric() => match ($this) {
@@ -173,5 +173,13 @@ enum ColumnType: string
       },
       default => null
     };
+  }
+
+  /**
+   * @deprecated Since 0.11.x; use getDefaultValue(). Scheduled for removal in 0.13.0.
+   */
+  public function defaultValue(): mixed
+  {
+    return $this->getDefaultValue();
   }
 }

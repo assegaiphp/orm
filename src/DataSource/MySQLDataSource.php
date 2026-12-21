@@ -23,7 +23,7 @@ class MySQLDataSource implements DataSourceInterface
   /** @noinspection DuplicatedCode */
   public function __construct(protected string $name, DataSourceType $type = DataSourceType::MYSQL)
   {
-    $config = OrmRuntime::databaseConfig($type, $name);
+    $config = OrmRuntime::getDatabaseConfig($type, $name);
 
     if ($config === null) {
       throw new InvalidArgumentException("Database $name not found.");
@@ -31,7 +31,7 @@ class MySQLDataSource implements DataSourceInterface
 
     $options = DataSourceOptions::fromArray([
       ...$config,
-      'database' => OrmRuntime::databaseName($type, $name),
+      'database' => OrmRuntime::resolveDatabaseName($type, $name),
       'type' => $type,
     ]);
     $user = $options->username ?? 'root';

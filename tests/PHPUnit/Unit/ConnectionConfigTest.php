@@ -38,14 +38,14 @@ final class ConnectionConfigTest extends TestCase
         ]]);
 
         try {
-            self::assertSame('app_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'app'));
-            self::assertSame('unchanged', OrmRuntime::databaseName(DataSourceType::MYSQL, 'unchanged'));
-            self::assertSame('older_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'both'));
-            self::assertSame('older_prod', OrmRuntime::databaseName(DataSourceType::MYSQL, 'database_only'));
-            self::assertSame('maria_prod', OrmRuntime::databaseName(DataSourceType::MARIADB, 'app'));
-            self::assertSame('maria_shared', OrmRuntime::databaseName(DataSourceType::MARIADB, 'maria_fallback'));
-            self::assertSame('pg_prod', OrmRuntime::databaseName(DataSourceType::POSTGRESQL, 'app'));
-            self::assertSame('ms_prod', OrmRuntime::databaseName(DataSourceType::MSSQL, 'app'));
+            self::assertSame('app_prod', OrmRuntime::resolveDatabaseName(DataSourceType::MYSQL, 'app'));
+            self::assertSame('unchanged', OrmRuntime::resolveDatabaseName(DataSourceType::MYSQL, 'unchanged'));
+            self::assertSame('older_prod', OrmRuntime::resolveDatabaseName(DataSourceType::MYSQL, 'both'));
+            self::assertSame('older_prod', OrmRuntime::resolveDatabaseName(DataSourceType::MYSQL, 'database_only'));
+            self::assertSame('maria_prod', OrmRuntime::resolveDatabaseName(DataSourceType::MARIADB, 'app'));
+            self::assertSame('maria_shared', OrmRuntime::resolveDatabaseName(DataSourceType::MARIADB, 'maria_fallback'));
+            self::assertSame('pg_prod', OrmRuntime::resolveDatabaseName(DataSourceType::POSTGRESQL, 'app'));
+            self::assertSame('ms_prod', OrmRuntime::resolveDatabaseName(DataSourceType::MSSQL, 'app'));
 
             $source = (new ReflectionClass(DataSource::class))->newInstanceWithoutConstructor();
             $options = (new ReflectionClass(DataSource::class))->getMethod('resolveOptions')->invoke(
@@ -88,9 +88,9 @@ final class ConnectionConfigTest extends TestCase
         try {
             foreach (['staging_lenga_db', 'u787858_lenga_db'] as $physical) {
                 OrmRuntime::configure(['databases' => ['mariadb' => [$logical => ['name' => $physical]]]]);
-                self::assertSame($physical, OrmRuntime::databaseName(DataSourceType::MARIADB, $logical));
+                self::assertSame($physical, OrmRuntime::resolveDatabaseName(DataSourceType::MARIADB, $logical));
                 self::assertSame('mysql:host=127.0.0.1;port=3306;dbname=' . $physical, DBFactory::buildMySqlDsn(
-                    '127.0.0.1', 3306, OrmRuntime::databaseName(DataSourceType::MARIADB, $logical), charSet: null,
+                    '127.0.0.1', 3306, OrmRuntime::resolveDatabaseName(DataSourceType::MARIADB, $logical), charSet: null,
                 ));
             }
         } finally {
