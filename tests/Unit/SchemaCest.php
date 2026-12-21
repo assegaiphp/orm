@@ -47,7 +47,7 @@ class SchemaCest
 
     $config = require __DIR__ . '/config/default.php';
     OrmRuntime::configure($config);
-    $dbConfig = OrmRuntime::databaseConfigs()['mysql'][self::DATASOURCE_NAME];
+    $dbConfig = OrmRuntime::getDatabaseConfigs()['mysql'][self::DATASOURCE_NAME];
     $databaseType = DataSourceType::MYSQL;
 
     $this->entity = new MockEntity();

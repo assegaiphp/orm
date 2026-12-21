@@ -16,9 +16,9 @@ class MySQLSelectDefinition extends SQLSelectDefinition
    */
   public function highPriority(): self
   {
-    if (!str_starts_with($this->query->queryString(), 'SELECT HIGH_PRIORITY ')) {
+    if (!str_starts_with($this->query->getQueryString(), 'SELECT HIGH_PRIORITY ')) {
       $this->query->setQueryString(
-        str_replace('SELECT ', 'SELECT HIGH_PRIORITY ', $this->query->queryString())
+        str_replace('SELECT ', 'SELECT HIGH_PRIORITY ', $this->query->getQueryString())
       );
     }
 

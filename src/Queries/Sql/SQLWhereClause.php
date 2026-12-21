@@ -32,7 +32,7 @@ class SQLWhereClause
     $condition = $this->compileCondition($this->condition);
 
     if (!empty($condition)) {
-      if (!str_contains($this->query->queryString(), 'WHERE')) {
+      if (!str_contains($this->query->getQueryString(), 'WHERE')) {
        $this->query->appendQueryString("WHERE " . $this->filterConditionColumnNames($condition));
       } else {
         $this->query->replaceWhereClause($condition);

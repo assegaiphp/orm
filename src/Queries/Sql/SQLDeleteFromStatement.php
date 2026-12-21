@@ -101,7 +101,7 @@ class SQLDeleteFromStatement
     if ($compiled !== '') {
       $filtered = $this->filterConditionColumnNames($compiled);
 
-      if (!str_contains($this->query->queryString(), 'WHERE')) {
+      if (!str_contains($this->query->getQueryString(), 'WHERE')) {
         $this->query->appendQueryString('WHERE ' . $filtered);
       } else {
         $this->query->replaceWhereClause($compiled);
@@ -212,7 +212,7 @@ class SQLDeleteFromStatement
    */
   protected function filterOperator(string $operator): string
   {
-    return str_contains($this->query->queryString(), 'WHERE') ? $operator : 'WHERE';
+    return str_contains($this->query->getQueryString(), 'WHERE') ? $operator : 'WHERE';
   }
 
   /**

@@ -108,7 +108,7 @@ final class DBFactory
     {
         $settings = $key !== '' ? self::namedSqlSettings($key, $type, $trust) : null;
         return $settings === null ? null : [
-            OrmRuntime::databaseConfigType($type, $key)->value,
+            OrmRuntime::resolveDatabaseConfigType($type, $key)->value,
             self::namedSqlCacheKey($key, $settings),
             $settings,
         ];
@@ -117,13 +117,13 @@ final class DBFactory
     /** @return array{string, string, string, ?bool}|null */
     private static function namedSqlSettings(string $key, DataSourceType $type, ?bool $trust): ?array
     {
-        $config = OrmRuntime::databaseConfig($type, $key);
+        $config = OrmRuntime::getDatabaseConfig($type, $key);
         if ($config === null) {
             return null;
         }
         $options = DataSourceOptions::fromArray([
             ...$config,
-            'database' => OrmRuntime::databaseName($type, $key),
+            'database' => OrmRuntime::resolveDatabaseName($type, $key),
             'type' => $type,
         ]);
         $trust = $type === DataSourceType::MSSQL ? ($trust ?? $options->trustServerCertificate) : null;
@@ -184,7 +184,7 @@ final class DBFactory
      */
     private static function validateDatabaseDetails(string $type, string $dbName): void
     {
-        $databases = OrmRuntime::databaseConfigs();
+        $databases = OrmRuntime::getDatabaseConfigs();
 
         if (!isset($databases[$type]) || !isset($databases[$type][$dbName])) {
             throw new DataSourceConnectionException(self::getDataSourceTypeForConnectionPool($type));
@@ -389,7 +389,7 @@ final class DBFactory
     {
         $path ??= self::isDirectSqlitePath($dbName)
             ? $dbName
-            : (OrmRuntime::databaseConfig(DataSourceType::SQLITE, $dbName)['path'] ?? null);
+            : (OrmRuntime::getDatabaseConfig(DataSourceType::SQLITE, $dbName)['path'] ?? null);
 
         return empty($path) ? null : SqlDialectHelper::normalizeSqlitePath((string)$path);
     }
@@ -612,7 +612,7 @@ final class DBFactory
 
         if (!isset(self::$connections[$type][$dbName]) || empty(self::$connections[$type][$dbName])) {
             self::validateDatabaseDetails(type: $type, dbName: $dbName);
-            $config = OrmRuntime::databaseConfigs()[$type][$dbName];
+            $config = OrmRuntime::getDatabaseConfigs()[$type][$dbName];
 
             try {
                 # TODO #16 Implement mongodb connection @amasiye

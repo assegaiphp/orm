@@ -53,7 +53,7 @@ readonly class Repository implements RepositoryInterface
     public EntityManager $manager
   )
   {
-    if (EntityManager::objectOrClassIsNotEntity(objectOrClass: $this->entityId)) {
+    if (EntityManager::isNotEntity(objectOrClass: $this->entityId)) {
       throw new IllegalTypeException(expected: Entity::class, actual: $entityId);
     }
   }

@@ -59,9 +59,17 @@ final readonly class SQLQueryResult implements QueryResultInterface
   /**
    * @return array
    */
-  public function value(): array
+  public function getValue(): array
   {
     return $this->isOK() ? $this->data : $this->errors;
+  }
+
+  /**
+   * @deprecated Since 0.11.x; use getValue(). Scheduled for removal in 0.13.0.
+   */
+  public function value(): array
+  {
+    return $this->getValue();
   }
 
   /**
@@ -73,7 +81,7 @@ final readonly class SQLQueryResult implements QueryResultInterface
     return [
       'isOK'    => $this->isOK(),
       'isError'    => $this->isError(),
-      'value'   => $this->value(),
+      'value'   => $this->getValue(),
       'errors'  => $this->errors
     ];
   }
@@ -83,7 +91,7 @@ final readonly class SQLQueryResult implements QueryResultInterface
    */
   public function toJSON(): string
   {
-    return json_encode($this->value());
+    return json_encode($this->getValue());
   }
 
   /**

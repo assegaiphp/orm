@@ -78,10 +78,16 @@ class SQLRenameTableStatement
     return $this->query->quoteIdentifier($this->newTableName);
   }
 
+  public function getQueryString(): string
+  {
+    return $this->queryString();
+  }
+
   /**
    * Return the compiled rename statement SQL.
    *
    * @return string Returns the compiled SQL string.
+   * @deprecated Since 0.11.x; use getQueryString(). Scheduled for removal in 0.13.0.
    */
   public function queryString(): string
   {

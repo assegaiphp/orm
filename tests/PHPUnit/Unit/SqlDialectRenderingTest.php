@@ -146,7 +146,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->from('users')
             ->limit(10, 20);
 
-        self::assertSame('SELECT "users"."name" FROM "users" LIMIT 10 OFFSET 20', $query->queryString());
+        self::assertSame('SELECT "users"."name" FROM "users" LIMIT 10 OFFSET 20', $query->getQueryString());
     }
 
     public function testMySqlLimitClauseKeepsOffsetCommaSyntax(): void
@@ -159,7 +159,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->from('users')
             ->limit(10, 20);
 
-        self::assertSame('SELECT `users`.`name` FROM `users` LIMIT 20,10', $query->queryString());
+        self::assertSame('SELECT `users`.`name` FROM `users` LIMIT 20,10', $query->getQueryString());
     }
 
     public function testSwitchToPostgresReturnsDedicatedPostgreSqlQueryBuilder(): void
@@ -176,7 +176,7 @@ final class SqlDialectRenderingTest extends TestCase
         self::assertInstanceOf(PostgreSQLQuery::class, $postgres);
         self::assertSame(SQLDialect::MYSQL, $query->getDialect());
         self::assertSame(SQLDialect::POSTGRESQL, $postgres->getDialect());
-        self::assertSame('SELECT "users"."name" FROM "users" LIMIT 10 OFFSET 20', $postgres->queryString());
+        self::assertSame('SELECT "users"."name" FROM "users" LIMIT 10 OFFSET 20', $postgres->getQueryString());
     }
 
     public function testSwitchToMysqlReturnsDedicatedMysqlQueryBuilder(): void
@@ -193,7 +193,7 @@ final class SqlDialectRenderingTest extends TestCase
         self::assertInstanceOf(MySQLQuery::class, $mysql);
         self::assertSame(SQLDialect::POSTGRESQL, $query->getDialect());
         self::assertSame(SQLDialect::MYSQL, $mysql->getDialect());
-        self::assertSame('SELECT `users`.`name` FROM `users` LIMIT 20,10', $mysql->queryString());
+        self::assertSame('SELECT `users`.`name` FROM `users` LIMIT 20,10', $mysql->getQueryString());
     }
 
     public function testSwitchToMsSqlReturnsDedicatedMsSqlQueryBuilder(): void
@@ -210,7 +210,7 @@ final class SqlDialectRenderingTest extends TestCase
         self::assertInstanceOf(MsSqlQuery::class, $msSql);
         self::assertSame(SQLDialect::MYSQL, $query->getDialect());
         self::assertSame(SQLDialect::MSSQL, $msSql->getDialect());
-        self::assertSame('SELECT TOP (5) [users].[name] FROM [users]', $msSql->queryString());
+        self::assertSame('SELECT TOP (5) [users].[name] FROM [users]', $msSql->getQueryString());
     }
 
     public function testDialectSpecificSelectBuildersExposeDialectOnlyFluentMethods(): void
@@ -544,7 +544,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->all(['users.name'])
             ->from('users');
 
-        self::assertSame('SELECT TOP (3) [users].[name] FROM [users]', $query->queryString());
+        self::assertSame('SELECT TOP (3) [users].[name] FROM [users]', $query->getQueryString());
     }
 
     public function testMsSqlLimitClauseUsesOffsetFetchSyntax(): void
@@ -559,7 +559,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'SELECT [users].[name] FROM [users] ORDER BY (SELECT 0) OFFSET 20 ROWS FETCH NEXT 10 ROWS ONLY',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -576,7 +576,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'SELECT [users].[name] FROM [users] ORDER BY [users].[name] ASC OFFSET 20 ROWS FETCH NEXT 10 ROWS ONLY',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -587,7 +587,7 @@ final class SqlDialectRenderingTest extends TestCase
         $use = $query->use('analytics');
 
         self::assertInstanceOf(MsSqlUseStatement::class, $use);
-        self::assertSame('USE [analytics]', $query->queryString());
+        self::assertSame('USE [analytics]', $query->getQueryString());
     }
 
     public function testMsSqlDescribeUsesInformationSchemaQuery(): void
@@ -599,7 +599,7 @@ final class SqlDialectRenderingTest extends TestCase
         self::assertInstanceOf(MsSqlDescribeStatement::class, $describe);
         self::assertSame(
             'SELECT [COLUMN_NAME], [DATA_TYPE], [IS_NULLABLE], [COLUMN_DEFAULT] FROM [INFORMATION_SCHEMA].[COLUMNS] WHERE [TABLE_NAME] = ? ORDER BY [ORDINAL_POSITION] ASC',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -610,7 +610,7 @@ final class SqlDialectRenderingTest extends TestCase
         $rename = $query->rename()->table('users', 'archived_users');
 
         self::assertInstanceOf(MsSqlRenameTableStatement::class, $rename);
-        self::assertSame("EXEC sp_rename N'[users]', N'archived_users', N'OBJECT'", $query->queryString());
+        self::assertSame("EXEC sp_rename N'[users]', N'archived_users', N'OBJECT'", $query->getQueryString());
     }
 
     public function testMsSqlCreateAndDropDatabaseRenderSqlServerSyntax(): void
@@ -619,13 +619,13 @@ final class SqlDialectRenderingTest extends TestCase
         $create = $createQuery->create()->database('analytics');
 
         self::assertInstanceOf(MsSqlCreateDatabaseStatement::class, $create);
-        self::assertSame("IF DB_ID(N'analytics') IS NULL CREATE DATABASE [analytics]", $createQuery->queryString());
+        self::assertSame("IF DB_ID(N'analytics') IS NULL CREATE DATABASE [analytics]", $createQuery->getQueryString());
 
         $dropQuery = $this->createQuery(SQLDialect::MSSQL);
         $drop = $dropQuery->drop()->database('analytics');
 
         self::assertInstanceOf(MsSqlDropDatabaseStatement::class, $drop);
-        self::assertSame('DROP DATABASE [analytics]', $dropQuery->queryString());
+        self::assertSame('DROP DATABASE [analytics]', $dropQuery->getQueryString());
     }
 
     public function testMsSqlAlterBuilderUsesSqlServerSpecificAddColumnSyntax(): void
@@ -637,7 +637,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->table('users')
             ->addColumn(new SQLColumnDefinition('nickname', ColumnType::VARCHAR, 64, nullable: true, dialect: SQLDialect::MSSQL));
 
-        self::assertSame('ALTER TABLE [users] ADD [nickname] VARCHAR(64) NULL', $query->queryString());
+        self::assertSame('ALTER TABLE [users] ADD [nickname] VARCHAR(64) NULL', $query->getQueryString());
     }
 
     public function testMsSqlAlterBuilderUsesSpRenameForColumns(): void
@@ -651,7 +651,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             "EXEC sp_rename N'[reporting].[users].[nickname]', N'display_name', N'COLUMN'",
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -665,7 +665,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->all(['users.name'])
             ->from('users');
 
-        self::assertSame('SELECT HIGH_PRIORITY `users`.`name` FROM `users`', $query->queryString());
+        self::assertSame('SELECT HIGH_PRIORITY `users`.`name` FROM `users`', $query->getQueryString());
     }
 
     public function testPostgreSqlSelectDistinctOnCompilesOnlyOnPostgreSqlBuilder(): void
@@ -680,7 +680,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'SELECT DISTINCT ON ("users"."id") "users"."id", "users"."name" FROM "users"',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
     public function testDialectSpecificDeleteBuildersExposeDialectOnlyFluentMethods(): void
@@ -714,7 +714,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->ignore()
             ->where(['id' => 1]);
 
-        self::assertSame('DELETE LOW_PRIORITY QUICK IGNORE FROM `users` WHERE `id`=?', $query->queryString());
+        self::assertSame('DELETE LOW_PRIORITY QUICK IGNORE FROM `users` WHERE `id`=?', $query->getQueryString());
     }
 
     public function testPostgreSqlDeleteBuilderCompilesUsingAndReturning(): void
@@ -729,7 +729,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'DELETE FROM "users" AS "u" USING "accounts" AS "a" WHERE "u"."account_id" = "a"."id" RETURNING "users"."id", "users"."name"',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
     public function testDialectSpecificAlterBuildersExposeDialectOnlyFluentMethods(): void
@@ -799,7 +799,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = $query->alter()->database('app_db');
 
         self::assertInstanceOf(MariaDbAlterDatabaseOption::class, $statement);
-        self::assertSame('ALTER DATABASE `app_db`', $query->queryString());
+        self::assertSame('ALTER DATABASE `app_db`', $query->getQueryString());
     }
 
     public function testMySqlAlterDatabaseCompilesMysqlFamilySyntax(): void
@@ -815,7 +815,7 @@ final class SqlDialectRenderingTest extends TestCase
         self::assertInstanceOf(MySQLAlterDatabaseOption::class, $statement);
         self::assertSame(
             'ALTER DATABASE `app_db` DEFAULT CHARACTER SET = utf8mb4 DEFAULT COLLATE = utf8mb4_unicode_ci',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -831,7 +831,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'ALTER TABLE `users` ADD COLUMN `nickname` VARCHAR(64) NULL AFTER `name` MODIFY COLUMN `name` VARCHAR(255) NOT NULL',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -847,7 +847,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'ALTER TABLE "users" ALTER COLUMN "name" TYPE VARCHAR(255) USING "name"::varchar ALTER COLUMN "name" SET DEFAULT \'guest\'',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
     public function testUseExistsOnlyOnDialectsThatSupportSwitchingDatabases(): void
@@ -883,7 +883,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = $query->use('app_db');
 
         self::assertInstanceOf(MySQLUseStatement::class, $statement);
-        self::assertSame('USE `app_db`', $query->queryString());
+        self::assertSame('USE `app_db`', $query->getQueryString());
     }
 
     public function testMariaDbUseQuotesDatabaseIdentifier(): void
@@ -893,7 +893,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = $query->use('app_db');
 
         self::assertInstanceOf(MariaDbUseStatement::class, $statement);
-        self::assertSame('USE `app_db`', $query->queryString());
+        self::assertSame('USE `app_db`', $query->getQueryString());
     }
 
     public function testPostgreSqlDescribeUsesInformationSchemaQuery(): void
@@ -905,7 +905,7 @@ final class SqlDialectRenderingTest extends TestCase
         self::assertInstanceOf(PostgreSQLDescribeStatement::class, $statement);
         self::assertSame(
             'SELECT "column_name", "data_type", "is_nullable", "column_default" FROM "information_schema"."columns" WHERE "table_schema" = CURRENT_SCHEMA() AND "table_name" = ? ORDER BY "ordinal_position" ASC',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -916,7 +916,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = $query->describe('users');
 
         self::assertInstanceOf(MySQLDescribeStatement::class, $statement);
-        self::assertSame('DESCRIBE `users`', $query->queryString());
+        self::assertSame('DESCRIBE `users`', $query->getQueryString());
     }
 
     public function testMariaDbDescribeUsesQuotedDescribeSyntax(): void
@@ -926,7 +926,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = $query->describe('users');
 
         self::assertInstanceOf(MariaDbDescribeStatement::class, $statement);
-        self::assertSame('DESCRIBE `users`', $query->queryString());
+        self::assertSame('DESCRIBE `users`', $query->getQueryString());
     }
 
     public function testSqliteDescribeUsesPragmaTableInfo(): void
@@ -936,7 +936,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = $query->describe('users');
 
         self::assertInstanceOf(SQLiteDescribeStatement::class, $statement);
-        self::assertSame('PRAGMA table_info("users")', $query->queryString());
+        self::assertSame('PRAGMA table_info("users")', $query->getQueryString());
     }
 
     public function testDialectSpecificTruncateBuildersExposeTypedApiShapes(): void
@@ -959,7 +959,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = $query->truncateTable('users');
 
         self::assertInstanceOf(MySQLTruncateStatement::class, $statement);
-        self::assertSame('TRUNCATE TABLE `users`', $query->queryString());
+        self::assertSame('TRUNCATE TABLE `users`', $query->getQueryString());
     }
 
     public function testPostgreSqlTruncateUsesQuotedTruncateSyntax(): void
@@ -969,7 +969,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = $query->truncateTable('users');
 
         self::assertInstanceOf(PostgreSQLTruncateStatement::class, $statement);
-        self::assertSame('TRUNCATE TABLE "users"', $query->queryString());
+        self::assertSame('TRUNCATE TABLE "users"', $query->getQueryString());
     }
 
     public function testMariaDbTruncateUsesQuotedTruncateSyntax(): void
@@ -979,7 +979,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = $query->truncateTable('users');
 
         self::assertInstanceOf(MariaDbTruncateStatement::class, $statement);
-        self::assertSame('TRUNCATE TABLE `users`', $query->queryString());
+        self::assertSame('TRUNCATE TABLE `users`', $query->getQueryString());
     }
 
     public function testSqliteTruncateUsesDeleteFromEquivalent(): void
@@ -989,7 +989,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = $query->truncateTable('users');
 
         self::assertInstanceOf(SQLiteTruncateStatement::class, $statement);
-        self::assertSame('DELETE FROM "users"', $query->queryString());
+        self::assertSame('DELETE FROM "users"', $query->getQueryString());
     }
 
     public function testDialectSpecificInsertBuildersExposeOnlySupportedFluentMethods(): void
@@ -1029,7 +1029,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'INSERT INTO `users` (`name`, `email`) VALUES(?, ?) ',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1044,7 +1044,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'INSERT INTO `users` (`name`, `email`) VALUES(?, ?) ',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1141,7 +1141,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'CREATE DATABASE IF NOT EXISTS `app_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ENCRYPTION \'Y\'',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1155,7 +1155,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'CREATE DATABASE "analytics" WITH ENCODING \'UTF8\' OWNER "app_owner" TEMPLATE "template0"',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1167,7 +1167,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->create()
             ->table('users');
 
-        self::assertSame('CREATE TABLE IF NOT EXISTS "users"', $query->queryString());
+        self::assertSame('CREATE TABLE IF NOT EXISTS "users"', $query->getQueryString());
     }
 
     public function testMariaDbCreateTableUsesQuotedIdentifier(): void
@@ -1178,7 +1178,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->create()
             ->table('users');
 
-        self::assertSame('CREATE TABLE IF NOT EXISTS `users`', $query->queryString());
+        self::assertSame('CREATE TABLE IF NOT EXISTS `users`', $query->getQueryString());
     }
 
     public function testMsSqlCreateTableUsesSqlServerGuardSyntax(): void
@@ -1189,7 +1189,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->create()
             ->table('users');
 
-        self::assertSame("IF OBJECT_ID(N'[users]', N'U') IS NULL CREATE TABLE [users]", $query->queryString());
+        self::assertSame("IF OBJECT_ID(N'[users]', N'U') IS NULL CREATE TABLE [users]", $query->getQueryString());
     }
 
     public function testDialectSpecificCreateTableColumnsBuildersStayTyped(): void
@@ -1242,7 +1242,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'CREATE TABLE IF NOT EXISTS `users` (`id` INT NOT NULL PRIMARY KEY, `name` VARCHAR(255) NOT NULL)',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1260,7 +1260,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'CREATE TABLE IF NOT EXISTS "users" ("id" INTEGER NOT NULL PRIMARY KEY, "name" VARCHAR(255) NOT NULL)',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1278,7 +1278,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             "IF OBJECT_ID(N'[users]', N'U') IS NULL CREATE TABLE [users] ([id] INT NOT NULL PRIMARY KEY, [name] NVARCHAR(255) NOT NULL)",
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1296,7 +1296,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'CREATE TABLE IF NOT EXISTS `users` (`id` INT NOT NULL PRIMARY KEY, `legacy_id` INT)',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1364,7 +1364,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->drop()
             ->database('analytics', checkIfExists: true, force: true);
 
-        self::assertSame('DROP DATABASE IF EXISTS "analytics" WITH (FORCE)', $query->queryString());
+        self::assertSame('DROP DATABASE IF EXISTS "analytics" WITH (FORCE)', $query->getQueryString());
     }
 
     public function testSqliteDropTableUsesQuotedIdentifier(): void
@@ -1375,7 +1375,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->drop()
             ->table('users');
 
-        self::assertSame('DROP TABLE IF EXISTS "users"', $query->queryString());
+        self::assertSame('DROP TABLE IF EXISTS "users"', $query->getQueryString());
     }
 
     public function testMySqlDropTableUsesQuotedIdentifier(): void
@@ -1386,7 +1386,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->drop()
             ->table('users');
 
-        self::assertSame('DROP TABLE IF EXISTS `users`', $query->queryString());
+        self::assertSame('DROP TABLE IF EXISTS `users`', $query->getQueryString());
     }
 
     public function testMariaDbDropTableUsesQuotedIdentifier(): void
@@ -1397,7 +1397,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->drop()
             ->table('users');
 
-        self::assertSame('DROP TABLE IF EXISTS `users`', $query->queryString());
+        self::assertSame('DROP TABLE IF EXISTS `users`', $query->getQueryString());
     }
     public function testDialectSpecificUpdateBuildersExposeOnlySupportedApiShapes(): void
     {
@@ -1419,10 +1419,10 @@ final class SqlDialectRenderingTest extends TestCase
         self::assertSame(1, (new ReflectionMethod(PostgreSQLQuery::class, 'update'))->getNumberOfParameters());
         self::assertSame(1, (new ReflectionMethod(\Assegai\Orm\Queries\SQLite\SQLiteQuery::class, 'update'))->getNumberOfParameters());
         self::assertSame(3, (new ReflectionMethod(MariaDbQuery::class, 'update'))->getNumberOfParameters());
-        self::assertSame('UPDATE LOW_PRIORITY IGNORE `users`', $mysqlQuery->queryString());
-        self::assertSame('UPDATE "users"', $postgresQuery->queryString());
-        self::assertSame('UPDATE "users"', $sqliteQuery->queryString());
-        self::assertSame('UPDATE LOW_PRIORITY IGNORE `users`', $mariaDbQuery->queryString());
+        self::assertSame('UPDATE LOW_PRIORITY IGNORE `users`', $mysqlQuery->getQueryString());
+        self::assertSame('UPDATE "users"', $postgresQuery->getQueryString());
+        self::assertSame('UPDATE "users"', $sqliteQuery->getQueryString());
+        self::assertSame('UPDATE LOW_PRIORITY IGNORE `users`', $mariaDbQuery->getQueryString());
     }
 
     public function testMysqlFamilyQueryRootsKeepTypedReturnSignaturesForFamilyOnlyEntryPoints(): void
@@ -1474,7 +1474,7 @@ final class SqlDialectRenderingTest extends TestCase
     {
         $column = new SQLColumnDefinition('name', ColumnType::VARCHAR, '', nullable: false, dialect: SQLDialect::MYSQL);
 
-        self::assertSame('`name` VARCHAR(255) NOT NULL', $column->queryString());
+        self::assertSame('`name` VARCHAR(255) NOT NULL', $column->getQueryString());
     }
 
     public function testColumnDefinitionFactoryReturnsDialectSpecificBuilders(): void
@@ -1489,10 +1489,10 @@ final class SqlDialectRenderingTest extends TestCase
         self::assertInstanceOf(SQLiteColumnDefinition::class, $sqliteColumn);
         self::assertInstanceOf(MariaDbColumnDefinition::class, $mariaDbColumn);
 
-        self::assertSame('`name` VARCHAR(255) NOT NULL', $mysqlColumn->queryString());
-        self::assertSame('"name" VARCHAR(255) NOT NULL', $postgresColumn->queryString());
-        self::assertSame('`name` TEXT NOT NULL', $sqliteColumn->queryString());
-        self::assertSame('`name` VARCHAR(255) NOT NULL', $mariaDbColumn->queryString());
+        self::assertSame('`name` VARCHAR(255) NOT NULL', $mysqlColumn->getQueryString());
+        self::assertSame('"name" VARCHAR(255) NOT NULL', $postgresColumn->getQueryString());
+        self::assertSame('`name` TEXT NOT NULL', $sqliteColumn->getQueryString());
+        self::assertSame('`name` VARCHAR(255) NOT NULL', $mariaDbColumn->getQueryString());
         self::assertSame('VARCHAR', $mysqlColumn->getTypeExpression());
         self::assertSame('VARCHAR(255)', $postgresColumn->getTypeExpression());
         self::assertSame('TEXT', $sqliteColumn->getTypeExpression());
@@ -1515,7 +1515,7 @@ final class SqlDialectRenderingTest extends TestCase
             ->update('users')
             ->set(['name' => 'Ada']);
 
-        self::assertSame('UPDATE "users" SET "name"=?', $query->queryString());
+        self::assertSame('UPDATE "users" SET "name"=?', $query->getQueryString());
     }
 
     public function testPostgreSqlMultipleInsertUsesPortableValuesSyntax(): void
@@ -1532,7 +1532,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'INSERT INTO "users" ("name", "email") VALUES (?, ?), (?, ?)',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1555,7 +1555,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'INSERT INTO `users` (`name`, `email`) VALUES (?, ?), (?, ?)',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1580,7 +1580,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'INSERT INTO "users" ("name", "email") VALUES (?, ?), (?, ?) RETURNING "id", "name"',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1595,7 +1595,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertSame(
             'SELECT "users"."name" AS "user_name" FROM "users" AS "u"',
-            $query->queryString()
+            $query->getQueryString()
         );
     }
 
@@ -1607,7 +1607,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = new SQLUseStatement(query: $query, dbName: 'app_db');
 
         self::assertInstanceOf(SQLUseStatement::class, $statement);
-        self::assertSame('USE `app_db`', $query->queryString());
+        self::assertSame('USE `app_db`', $query->getQueryString());
     }
 
     public function testLegacySqlRenameDatabaseWrapperRetainsMysqlFamilyBehavior(): void
@@ -1617,7 +1617,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = new SQLRenameDatabaseStatement(query: $query, oldDbName: 'legacy_db', newDbName: 'next_db');
 
         self::assertInstanceOf(SQLRenameDatabaseStatement::class, $statement);
-        self::assertSame('CREATE DATABASE `next_db` / DROP DATABASE `legacy_db`', $query->queryString());
+        self::assertSame('CREATE DATABASE `next_db` / DROP DATABASE `legacy_db`', $query->getQueryString());
     }
 
     public function testMysqlFamilyPriorityCompatibilityWrapperRetainsConstants(): void
@@ -1633,7 +1633,7 @@ final class SqlDialectRenderingTest extends TestCase
         $statement = new MySQLRenameDatabaseStatement(query: $query, oldDbName: 'catalog', newDbName: 'catalog_v2');
 
         self::assertInstanceOf(MySQLRenameDatabaseStatement::class, $statement);
-        self::assertSame('CREATE DATABASE `catalog_v2` / DROP DATABASE `catalog`', $query->queryString());
+        self::assertSame('CREATE DATABASE `catalog_v2` / DROP DATABASE `catalog`', $query->getQueryString());
     }
 
     public function testDialectSpecificRenameBuildersExposeTypedTableStatements(): void
@@ -1679,7 +1679,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         $query->rename()->table('users', 'customers');
 
-        self::assertSame('RENAME TABLE `users` TO `customers`', $query->queryString());
+        self::assertSame('RENAME TABLE `users` TO `customers`', $query->getQueryString());
     }
     public function testPostgreSqlRenameTableUsesAlterTableSyntax(): void
     {
@@ -1687,7 +1687,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         $query->rename()->table('users', 'customers');
 
-        self::assertSame('ALTER TABLE "users" RENAME TO "customers"', $query->queryString());
+        self::assertSame('ALTER TABLE "users" RENAME TO "customers"', $query->getQueryString());
     }
 
     public function testPostgreSqlAlterBuilderQuotesIdentifiers(): void
@@ -1696,7 +1696,7 @@ final class SqlDialectRenderingTest extends TestCase
 
         $query->alter()->table('users');
 
-        self::assertSame('ALTER TABLE "users"', $query->queryString());
+        self::assertSame('ALTER TABLE "users"', $query->getQueryString());
     }
 
     public function testInsertReturningRowsAreAvailableToPostgreSqlQueries(): void
@@ -1713,7 +1713,15 @@ final class SqlDialectRenderingTest extends TestCase
 
         self::assertTrue($executed->isOK());
         self::assertSame([['id' => 1, 'name' => 'Ada']], $executed->getData());
-        self::assertSame(1, $query->lastInsertId());
+        self::assertSame(1, $query->getLastInsertId());
+        self::assertSame($executed->getValue(), $executed->value());
+        self::assertSame($query->getLastInsertId(), $query->lastInsertId());
+        self::assertSame($query->getRowCount(), $query->rowCount());
+        self::assertSame($query->getColumnCount(), $query->columnCount());
+        self::assertSame($query->getQueryType(), $query->type());
+        self::assertSame($query->getQueryString(), $query->queryString());
+        self::assertSame($query->getPasswordHashFields(), $query->passwordHashFields());
+        self::assertSame($query->getPasswordHashAlgorithm(), $query->passwordHashAlgorithm());
     }
 
     private function createQuery(SQLDialect $dialect): SQLQuery

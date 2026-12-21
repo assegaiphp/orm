@@ -39,7 +39,7 @@ class InjectRepository
     }
 
     $driver = $entityAttribute->driver;
-    $dataSourceName = $entityAttribute->dataSourceName() ?? OrmRuntime::moduleConfig('data_source') ?? throw new ORMException('No data source name provided');
+    $dataSourceName = $entityAttribute->getDataSourceName() ?? OrmRuntime::getModuleConfig('data_source') ?? throw new ORMException('No data source name provided');
 
     if (preg_match('/[\w]+:[\w]+/', $dataSourceName)) {
       [$driver, $dataSourceName] = explode(':', $dataSourceName);

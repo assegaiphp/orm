@@ -24,7 +24,7 @@ class SQLiteDataSource implements DataSourceInterface
   /** @noinspection DuplicatedCode */
   public function __construct(protected string $name)
   {
-    $databases = OrmRuntime::databaseConfigs();
+    $databases = OrmRuntime::getDatabaseConfigs();
 
     if (!isset($databases[$this->type->value]) || !isset($databases[$this->type->value][$name])) {
       throw new InvalidArgumentException("Database $name not found.");

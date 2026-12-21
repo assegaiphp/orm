@@ -230,7 +230,7 @@ class DataSource implements DataSourceInterface
    */
   private function resolveOptions(DataSourceOptions $options): DataSourceOptions
   {
-    $databaseConfig = OrmRuntime::databaseConfig($options->type, $options->name);
+    $databaseConfig = OrmRuntime::getDatabaseConfig($options->type, $options->name);
 
     if (empty($databaseConfig)) {
       return $options;
@@ -279,7 +279,7 @@ class DataSource implements DataSourceInterface
       return DBFactory::getSQLConnection(dbName: $options->name, dialect: $this->getDialect());
     }
 
-    $database = OrmRuntime::databaseName($options->type, $options->name);
+    $database = OrmRuntime::resolveDatabaseName($options->type, $options->name);
     $dsn = DBFactory::buildMySqlDsn($options->host, $options->port, $database, $options->charSet);
     return new PDO(dsn: $dsn, username: $options->username, password: $options->password);
   }
@@ -294,7 +294,7 @@ class DataSource implements DataSourceInterface
       return DBFactory::getPostgresSQLConnection(dbName: $options->name);
     }
 
-    $database = OrmRuntime::databaseName($options->type, $options->name);
+    $database = OrmRuntime::resolveDatabaseName($options->type, $options->name);
     $dsn = DBFactory::buildPostgreSqlDsn($options->host, $options->port, $database);
     return new PDO(dsn: $dsn, username: $options->username, password: $options->password);
   }
@@ -316,7 +316,7 @@ class DataSource implements DataSourceInterface
       );
     }
 
-    $database = OrmRuntime::databaseName($options->type, $options->name);
+    $database = OrmRuntime::resolveDatabaseName($options->type, $options->name);
     $dsn = DBFactory::buildMsSqlDsn($options->host, $options->port, $database, $options->trustServerCertificate);
     return new PDO(dsn: $dsn, username: $options->username, password: $options->password);
   }
